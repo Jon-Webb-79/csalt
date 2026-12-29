@@ -57,6 +57,45 @@ static inline error_code_t simd_min_int8(const int8_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int8(const int8_t* data,
+                                        size_t len,
+                                        int8_t* out) {
+    size_t i = 0u;
+    int8_t max_val = *out;
+
+    if (max_val == INT8_MAX) return NO_ERROR;
+
+    const size_t vl = svcntb();
+    svint8_t vmax = svdup_n_s8(INT8_MIN);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b8(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svint8_t v = svld1_s8(pg, data + i);
+
+        vmax = svmax_s8_m(pg, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal signed maximum reduction. */
+    int8_t vec_max = svmaxv_s8(svptrue_b8(), vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SVE_MIN_INT8_INL */
 // ================================================================================
 // ================================================================================

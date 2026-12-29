@@ -118,6 +118,76 @@ static inline error_code_t simd_min_int8(const int8_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int8(const int8_t* data,
+                                        size_t len,
+                                        int8_t* out) {
+    size_t i = 0u;
+    int8_t max_val = *out;
+
+    if (max_val == INT8_MAX) return NO_ERROR;
+
+    const __m512i min_vec = _mm512_set1_epi8(INT8_MIN);
+    __m512i vmax = min_vec;
+
+    /* Process 64 elements per iteration. */
+    for (; len - i >= 64u; i += 64u) {
+        __m512i v = _mm512_loadu_si512(
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epi8(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask64 mask = (__mmask64)(
+            (UINT64_C(1) << remaining) - UINT64_C(1));
+
+        __m512i v = _mm512_mask_loadu_epi8(
+            min_vec,
+            mask,
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epi8(vmax, v);
+    }
+
+    /* Extract the four 128-bit lanes. */
+    __m128i v0 = _mm512_castsi512_si128(vmax);
+    __m128i v1 = _mm512_extracti32x4_epi32(vmax, 1);
+    __m128i v2 = _mm512_extracti32x4_epi32(vmax, 2);
+    __m128i v3 = _mm512_extracti32x4_epi32(vmax, 3);
+
+    /* Fold the four lanes into one 128-bit vector. */
+    __m128i max01 = _mm_max_epi8(v0, v1);
+    __m128i max23 = _mm_max_epi8(v2, v3);
+    __m128i max128 = _mm_max_epi8(max01, max23);
+
+    /* Horizontal signed maximum reduction. */
+    max128 = _mm_max_epi8(
+        max128, _mm_srli_si128(max128, 8));
+
+    max128 = _mm_max_epi8(
+        max128, _mm_srli_si128(max128, 4));
+
+    max128 = _mm_max_epi8(
+        max128, _mm_srli_si128(max128, 2));
+
+    max128 = _mm_max_epi8(
+        max128, _mm_srli_si128(max128, 1));
+
+    int lane = _mm_extract_epi8(max128, 0);
+    int8_t vec_max = (int8_t)(
+        lane > INT8_MAX ? lane - 256 : lane);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_AVX512_MIN_INT8_INL */
 // ================================================================================
 // ================================================================================

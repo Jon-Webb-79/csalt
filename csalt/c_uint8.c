@@ -299,6 +299,17 @@ error_code_t min_uint8_tensor(const uint8_tensor_t* t, uint8_t* value) {
     *value = UINT8_MAX;
     return simd_min_uint8(t->base->data, t->base->len, value);
 }
-// ================================================================================
-// ================================================================================
+// -------------------------------------------------------------------------------- 
+
+error_code_t max_uint8_tensor(const uint8_tensor_t* t, uint8_t* value) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)            return NULL_POINTER;
+    if (t->base->data == NULL)      return EMPTY;
+    if (t->base->len == 0u)         return EMPTY;
+
+    *value = 0u;
+    return simd_max_uint8(t->base->data, t->base->len, value);
+}
+// ================================================================================ 
+// ================================================================================ 
 // eof

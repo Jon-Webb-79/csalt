@@ -38,6 +38,30 @@ static inline error_code_t simd_min_int8(const int8_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int8(const int8_t* data,
+                                        size_t len,
+                                        int8_t* out) {
+    int8_t max_val = *out;
+
+    if (max_val == INT8_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT8_MAX) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SCALAR_MIN_INT8_INL */
 // ================================================================================
 // ================================================================================

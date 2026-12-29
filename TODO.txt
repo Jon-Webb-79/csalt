@@ -2,3 +2,14 @@
 2. sum
 3. cumulative_sum
 4. avg
+
+avx2
+avx512
+avx
+neon
+scalar
+sse2
+sse3
+sse41
+sve
+sve2

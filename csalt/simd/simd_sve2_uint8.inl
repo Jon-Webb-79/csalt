@@ -174,6 +174,47 @@ static inline error_code_t simd_min_uint8(const uint8_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint8(const uint8_t* data,
+                                          size_t         len,
+                                          uint8_t*       out) {
+    uint8_t cur_max = *out;
+    size_t  i       = 0u;
+
+    if (cur_max == UINT8_MAX || len == 0u) {
+        return NO_ERROR;
+    }
+
+    const size_t vl = (size_t)svcntb();
+
+    svuint8_t vmax = svdup_n_u8(0u);
+
+    /* Vector-length-agnostic reduction */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b8(
+            (uint64_t)0u, (uint64_t)remaining);
+
+        svuint8_t v = svld1_u8(pg, data + i);
+
+        /* Preserve accumulator values in inactive lanes */
+        vmax = svmax_u8_m(pg, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal reduction across all lanes */
+    uint8_t lane_max = svmaxv_u8(svptrue_b8(), vmax);
+
+    if (lane_max > cur_max) cur_max = lane_max;
+
+    *out = cur_max;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE2_UINT8_INL */

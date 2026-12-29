@@ -895,6 +895,85 @@ bool int8_tensors_equal(const int8_tensor_t* one,
  * @endcode
  */
 error_code_t min_int8_tensor(const int8_tensor_t* t, int8_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the maximum value of an int8 tensor.
+ *
+ * Searches all populated elements of the tensor and returns the
+ * largest signed 8-bit integer value through the output pointer.
+ *
+ * This function supports both ARRAY_STRUCT and TENSOR_STRUCT modes.
+ * For multidimensional tensors, the maximum is computed across all
+ * elements regardless of the dimensionality or shape of the tensor.
+ * For dynamically allocated arrays, only populated elements are
+ * considered, not unused allocated capacity.
+ *
+ * The implementation utilizes architecture-specific SIMD instructions
+ * when supported by the target processor, with a scalar fallback
+ * otherwise. The appropriate implementation is selected at compile
+ * time.
+ *
+ * The function may terminate early if INT8_MAX (127) is encountered,
+ * since no larger value can be represented by an int8_t.
+ *
+ * The tensor is not modified, and no additional memory is allocated.
+ * The initial value of the output variable does not influence the
+ * result. If an error occurs, the output variable remains unchanged.
+ *
+ * @param[in] t Pointer to the int8 tensor to be evaluated.
+ * @param[out] value Pointer to an int8_t variable in which the
+ *                   maximum value will be stored.
+ *
+ * @return error_code_t indicating the status of the operation.
+ *
+ * @retval NO_ERROR The maximum value was successfully computed.
+ * @retval NULL_POINTER The tensor pointer, underlying base tensor
+ *                      pointer, or output pointer is NULL.
+ * @retval EMPTY The tensor contains no populated elements or its
+ *               underlying data pointer is NULL.
+ *
+ * @note The maximum is computed using signed integer comparisons
+ *       over the range INT8_MIN (-128) to INT8_MAX (127).
+ * @note The output pointer must not alias the tensor's data storage.
+ * @note This function does not modify errno.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of populated elements in the tensor.
+ * SIMD acceleration may reduce the number of comparison instructions.
+ *
+ * @par Space Complexity
+ * O(1), since no additional dynamic memory is allocated.
+ *
+ * @par Example
+ * @code
+ * allocator_vtable_t alloc = heap_allocator();
+ * int8_tensor_expect_t result = init_int8_array(5u, false, alloc);
+ *
+ * if (result.has_value) {
+ *     int8_tensor_t* arr = result.u.value;
+ *
+ *     push_back_int8_array(arr, -50);
+ *     push_back_int8_array(arr, -10);
+ *     push_back_int8_array(arr, -30);
+ *     push_back_int8_array(arr, -5);
+ *     push_back_int8_array(arr, -20);
+ *
+ *     int8_t max_val;
+ *
+ *     if (max_int8_tensor(arr, &max_val) == NO_ERROR) {
+ *         printf("Maximum: %d\n", (int)max_val);
+ *     }
+ *
+ *     return_int8_tensor(arr);
+ * }
+ *
+ * // Expected output: Maximum: -5
+ * @endcode
+ *
+ * @see min_int8_tensor
+ */
+error_code_t max_int8_tensor(const int8_tensor_t* t, int8_t* value);
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

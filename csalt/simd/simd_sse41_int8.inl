@@ -62,6 +62,55 @@ static inline error_code_t simd_min_int8(const int8_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int8(const int8_t* data,
+                                        size_t len,
+                                        int8_t* out) {
+    size_t i = 0u;
+    int8_t max_val = *out;
+
+    if (max_val == INT8_MAX) return NO_ERROR;
+
+    __m128i vmax = _mm_set1_epi8(INT8_MIN);
+
+    for (; len - i >= 16u; i += 16u) {
+        __m128i v = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        vmax = _mm_max_epi8(vmax, v);
+    }
+
+    /* Horizontal signed maximum reduction. */
+    vmax = _mm_max_epi8(vmax, _mm_srli_si128(vmax, 8));
+    vmax = _mm_max_epi8(vmax, _mm_srli_si128(vmax, 4));
+    vmax = _mm_max_epi8(vmax, _mm_srli_si128(vmax, 2));
+    vmax = _mm_max_epi8(vmax, _mm_srli_si128(vmax, 1));
+
+    int lane = _mm_extract_epi8(vmax, 0);
+    int8_t vec_max = (int8_t)(
+        lane > INT8_MAX ? lane - 256 : lane);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == INT8_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT8_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SSE41_MIN_INT8_INL */
 // ================================================================================
 // ================================================================================

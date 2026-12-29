@@ -166,6 +166,68 @@ static inline error_code_t simd_min_uint8(const uint8_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint8(const uint8_t* data,
+                                          size_t         len,
+                                          uint8_t*       out) {
+    uint8_t cur_max = *out;
+    size_t  i       = 0u;
+
+    if (cur_max == UINT8_MAX) return NO_ERROR;
+
+    if (len >= 16u) {
+        uint8x16_t vmax = vdupq_n_u8(0u);
+
+        for (; len - i >= 16u; i += 16u) {
+            uint8x16_t v = vld1q_u8(data + i);
+            vmax = vmaxq_u8(vmax, v);
+        }
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+        /* Native AArch64 horizontal maximum */
+        uint8_t lane_max = vmaxvq_u8(vmax);
+
+#else
+
+        /* Fold 128 -> 64 */
+        uint8x8_t lo = vget_low_u8(vmax);
+        uint8x8_t hi = vget_high_u8(vmax);
+
+        uint8x8_t v8 = vmax_u8(lo, hi);
+
+        /* Horizontal reduction: 8 -> 4 -> 2 -> 1 */
+        v8 = vpmax_u8(v8, v8);
+        v8 = vpmax_u8(v8, v8);
+        v8 = vpmax_u8(v8, v8);
+
+        uint8_t lane_max = vget_lane_u8(v8, 0);
+
+#endif
+
+        if (lane_max > cur_max) cur_max = lane_max;
+
+        if (cur_max == UINT8_MAX) {
+            *out = UINT8_MAX;
+            return NO_ERROR;
+        }
+    }
+
+    /* Scalar tail */
+    for (; i < len; i++) {
+        if (data[i] > cur_max) {
+            cur_max = data[i];
+            if (cur_max == UINT8_MAX) {
+                *out = UINT8_MAX;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = cur_max;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_UINT8_INL */

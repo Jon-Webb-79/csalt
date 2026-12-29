@@ -104,6 +104,8 @@ Utility Operations
 
 .. doxygenfunction:: min_int8_tensor
 
+.. doxygenfunction:: max_int8_tensor
+
 Introspection
 -------------
 
@@ -194,3 +196,4 @@ Utility Operations
 ------------------
 
 .. doxygenfunction:: concat_int8_tensor_array
+

@@ -211,6 +211,76 @@ static inline error_code_t simd_min_uint8(const uint8_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint8(const uint8_t* data,
+                                          size_t         len,
+                                          uint8_t*       out) {
+    uint8_t cur_max = *out;
+    size_t  i       = 0u;
+
+    if (cur_max == UINT8_MAX) return NO_ERROR;
+
+    if (len >= 16u) {
+        __m128i v16 = _mm_setzero_si128();
+
+        if (len >= 32u) {
+            __m256i vmax = _mm256_setzero_si256();
+
+            for (; len - i >= 32u; i += 32u) {
+                __m256i v = _mm256_loadu_si256(
+                    (const __m256i*)(data + i));
+
+                vmax = _mm256_max_epu8(vmax, v);
+            }
+
+            /* Fold 256 -> 128 */
+            __m128i lo = _mm256_castsi256_si128(vmax);
+            __m128i hi = _mm256_extracti128_si256(vmax, 1);
+
+            v16 = _mm_max_epu8(lo, hi);
+        }
+
+        /* Handle remaining 16-byte chunk */
+        if (len - i >= 16u) {
+            __m128i v = _mm_loadu_si128(
+                (const __m128i*)(data + i));
+
+            v16 = _mm_max_epu8(v16, v);
+            i += 16u;
+        }
+
+        /* Horizontal reduction: 16 -> 8 -> 4 -> 2 -> 1 */
+        v16 = _mm_max_epu8(v16, _mm_srli_si128(v16, 8));
+        v16 = _mm_max_epu8(v16, _mm_srli_si128(v16, 4));
+        v16 = _mm_max_epu8(v16, _mm_srli_si128(v16, 2));
+        v16 = _mm_max_epu8(v16, _mm_srli_si128(v16, 1));
+
+        uint8_t lane_max =
+            (uint8_t)(_mm_extract_epi16(v16, 0) & 0xFFu);
+
+        if (lane_max > cur_max) cur_max = lane_max;
+
+        if (cur_max == UINT8_MAX) {
+            *out = UINT8_MAX;
+            return NO_ERROR;
+        }
+    }
+
+    /* Scalar tail */
+    for (; i < len; i++) {
+        if (data[i] > cur_max) {
+            cur_max = data[i];
+            if (cur_max == UINT8_MAX) {
+                *out = UINT8_MAX;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = cur_max;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX2_UINT8_INL */

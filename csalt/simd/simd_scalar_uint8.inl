@@ -62,6 +62,28 @@ static inline error_code_t simd_min_uint8(const uint8_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint8(const uint8_t* data,
+                                          size_t         len,
+                                          uint8_t*       out) {
+    uint8_t cur_max = *out;
+
+    if (cur_max == UINT8_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > cur_max) {
+            cur_max = data[i];
+            if (cur_max == UINT8_MAX) {
+                *out = UINT8_MAX;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = cur_max;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_UINT8_INL */

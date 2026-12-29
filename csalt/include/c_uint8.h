@@ -890,6 +890,54 @@ bool uint8_tensors_equal(const uint8_tensor_t* one,
  * @endcode
  */
 error_code_t min_uint8_tensor(const uint8_tensor_t* t, uint8_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Find the maximum element in a uint8 tensor.
+ *
+ * Scans the populated elements of the tensor and writes the largest
+ * value into the caller-provided output. Uses a SIMD fast path when
+ * available (SSE2/SSSE3/SSE4.1/AVX/AVX2/AVX-512BW on x86-64,
+ * NEON/SVE/SVE2 on AArch64) and falls back to scalar iteration
+ * otherwise. The search may terminate early when the global maximum
+ * for the type (UINT8_MAX) is established.
+ *
+ * Works on both TENSOR_STRUCT and ARRAY_STRUCT modes — the scan is
+ * restricted to the live region [0, len). For ARRAY_STRUCT tensors
+ * this covers only the populated elements, and for TENSOR_STRUCT
+ * tensors this covers all alloc elements in flat row-major order.
+ *
+ * The tensor does not need to be sorted. No memory allocation is
+ * performed and the allocator is not consulted.
+ *
+ * @param t      Pointer to the source uint8 tensor. Must not be NULL.
+ * @param value  Pointer to a uint8_t to receive the maximum value.
+ *               Must not be NULL. The initial value of *value is
+ *               ignored. Unchanged if argument validation fails.
+ *
+ * @return NO_ERROR on success, or one of:
+ *         - NULL_POINTER  if t, t->base, or value is NULL
+ *         - EMPTY         if t->base->data is NULL or t->base->len == 0
+ *
+ * @note The SIMD implementation is selected at compile time based
+ *       on the instruction sets enabled by the compiler.
+ *
+ * @see min_uint8_tensor
+ *
+ * @code{.c}
+ * // arr = [10, 200, 30, 128, 50]
+ * uint8_t max_val;
+ * error_code_t err = max_uint8_tensor(arr, &max_val);
+ *
+ * if (err == NO_ERROR) {
+ *     printf("Maximum: %u\n", (unsigned int)max_val);
+ *     // Maximum: 200
+ * } else {
+ *     fprintf(stderr, "%s\n", error_to_string(err));
+ * }
+ * @endcode
+ */
+error_code_t max_uint8_tensor(const uint8_tensor_t* t, uint8_t* value);
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

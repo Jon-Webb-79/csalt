@@ -7141,6 +7141,625 @@ static void test_min_uint8_tensor_descending_ramp(void** state) {
  
     return_uint8_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — null/guard
+// ================================================================================
+// ================================================================================
+
+/** NULL tensor must return NULL_POINTER. */
+static void test_max_uint8_tensor_null_tensor(void** state) {
+    (void)state;
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(NULL, &val), NULL_POINTER);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NULL value pointer must return NULL_POINTER. */
+static void test_max_uint8_tensor_null_value(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array_filled(3u, 10u);
+    assert_non_null(arr);
+    assert_int_equal(max_uint8_tensor(arr, NULL), NULL_POINTER);
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Empty array (len == 0) must return EMPTY. */
+static void test_max_uint8_tensor_empty(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(4u, false);
+    assert_non_null(arr);
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), EMPTY);
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — single element
+// ================================================================================
+// ================================================================================
+
+/** Single-element array must return that element. */
+static void test_max_uint8_tensor_single_element(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(2u, false);
+    assert_non_null(arr);
+    push_back_uint8_array(arr, 42u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 42u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single-element array containing 255 must return 255. */
+static void test_max_uint8_tensor_single_max(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(2u, false);
+    assert_non_null(arr);
+    push_back_uint8_array(arr, 255u);
+
+    uint8_t val = 99u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 255u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — maximum at various positions
+// ================================================================================
+// ================================================================================
+
+/** Maximum at the front of the array. */
+static void test_max_uint8_tensor_max_at_front(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint8_array(arr, 200u);
+    push_back_uint8_array(arr, 10u);
+    push_back_uint8_array(arr, 20u);
+    push_back_uint8_array(arr, 30u);
+    push_back_uint8_array(arr, 40u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 200u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum at the back of the array. */
+static void test_max_uint8_tensor_max_at_back(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint8_array(arr, 40u);
+    push_back_uint8_array(arr, 30u);
+    push_back_uint8_array(arr, 20u);
+    push_back_uint8_array(arr, 10u);
+    push_back_uint8_array(arr, 200u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 200u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum in the middle of the array. */
+static void test_max_uint8_tensor_max_at_middle(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint8_array(arr, 50u);
+    push_back_uint8_array(arr, 40u);
+    push_back_uint8_array(arr, 200u);
+    push_back_uint8_array(arr, 30u);
+    push_back_uint8_array(arr, 20u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 200u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — all identical
+// ================================================================================
+// ================================================================================
+
+/** All elements identical must return that value. */
+static void test_max_uint8_tensor_all_identical(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 6u; i++) {
+        push_back_uint8_array(arr, 77u);
+    }
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 77u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — boundary values
+// ================================================================================
+// ================================================================================
+
+/** All 0xFF must return 255. */
+static void test_max_uint8_tensor_all_max(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_uint8_array(arr, 255u);
+    }
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 255u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All 0x00 must return 0. */
+static void test_max_uint8_tensor_all_zero(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_uint8_array(arr, 0u);
+    }
+
+    uint8_t val = 99u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 0u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — early-exit (255) at various positions
+// ================================================================================
+// ================================================================================
+
+/** UINT8_MAX at the front of the array. */
+static void test_max_uint8_tensor_255_at_front(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint8_array(arr, 255u);
+    push_back_uint8_array(arr, 50u);
+    push_back_uint8_array(arr, 100u);
+    push_back_uint8_array(arr, 200u);
+
+    uint8_t val = 99u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 255u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** UINT8_MAX in the middle of the array. */
+static void test_max_uint8_tensor_255_at_middle(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint8_array(arr, 200u);
+    push_back_uint8_array(arr, 100u);
+    push_back_uint8_array(arr, 255u);
+    push_back_uint8_array(arr, 50u);
+    push_back_uint8_array(arr, 25u);
+
+    uint8_t val = 99u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 255u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** UINT8_MAX at the back of the array. */
+static void test_max_uint8_tensor_255_at_back(void** state) {
+    (void)state;
+    uint8_tensor_t* arr = _make_uint8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint8_array(arr, 200u);
+    push_back_uint8_array(arr, 100u);
+    push_back_uint8_array(arr, 50u);
+    push_back_uint8_array(arr, 25u);
+    push_back_uint8_array(arr, 255u);
+
+    uint8_t val = 99u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 255u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — large buffers (SIMD main-loop + tail)
+// ================================================================================
+// ================================================================================
+
+/**
+ * 1024 elements: exercises the full SIMD main-loop.
+ * Maximum (value 254) placed near the end so the loop
+ * must run completely.
+ */
+static void test_max_uint8_tensor_large_max_near_end(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    /* Overwrite element near end with maximum. */
+    set_uint8_tensor_index(arr, 1020u, 254u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 254u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 elements all identical: verifies SIMD horizontal reduction
+ * produces the correct value when no element differs.
+ */
+static void test_max_uint8_tensor_large_all_identical(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_uint8_array(arr, 128u);
+    }
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 128u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 elements with 255 at front: verifies the result when
+ * UINT8_MAX is present in the first SIMD vector.
+ */
+static void test_max_uint8_tensor_large_255_at_front(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    set_uint8_tensor_index(arr, 0u, 255u);
+
+    uint8_t val = 99u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 255u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — SIMD-width boundary lengths
+// ================================================================================
+// ================================================================================
+
+/**
+ * Exactly 16 elements — one full SSE2/NEON vector,
+ * no scalar tail.
+ */
+static void test_max_uint8_tensor_len_16(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(20u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 16u; i++) {
+        push_back_uint8_array(arr, (uint8_t)(100u + i));
+    }
+
+    /* Place maximum in the last lane to test reduction. */
+    set_uint8_tensor_index(arr, 15u, 248u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 248u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 17 elements — one full SSE2/NEON vector + 1 scalar-tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_uint8_tensor_len_17_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(20u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 17u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    set_uint8_tensor_index(arr, 16u, 248u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 248u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 32 elements — one full AVX2 vector or two
+ * SSE2/NEON vectors, no scalar tail.
+ */
+static void test_max_uint8_tensor_len_32(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(40u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 32u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    set_uint8_tensor_index(arr, 31u, 250u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 250u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 33 elements — one full AVX2 vector + 1 scalar-tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_uint8_tensor_len_33_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(40u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 33u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    set_uint8_tensor_index(arr, 32u, 250u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 250u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 64 elements — one full AVX512 vector,
+ * two AVX2 vectors, or four SSE2/NEON vectors.
+ */
+static void test_max_uint8_tensor_len_64(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(70u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 64u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    set_uint8_tensor_index(arr, 63u, 249u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 249u);
+
+    return_uint8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 65 elements — one full AVX512 vector + 1 scalar-tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_uint8_tensor_len_65_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(70u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 65u; i++) {
+        push_back_uint8_array(arr, 100u);
+    }
+
+    set_uint8_tensor_index(arr, 64u, 249u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 249u);
+
+    return_uint8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — TENSOR_STRUCT (N-D) mode
+// ================================================================================
+// ================================================================================
+
+/**
+ * 4x4 matrix (TENSOR_STRUCT mode). Max must scan all
+ * 16 elements even though they are logically in rows/columns.
+ */
+static void test_max_uint8_tensor_nd_4x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 4u, 4u };
+    uint8_tensor_expect_t r = init_uint8_tensor(2u, shape, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* mat = r.u.value;
+
+    /* Fill with ascending values [0 .. 15]. */
+    for (size_t i = 0u; i < 16u; i++) {
+        set_uint8_tensor_index(mat, i, (uint8_t)i);
+    }
+
+    /* Place maximum at (2, 3) = flat index 11. */
+    size_t idx[] = { 2u, 3u };
+    set_uint8_tensor_nd_index(mat, idx, 248u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(mat, &val), NO_ERROR);
+    assert_int_equal(val, 248u);
+
+    return_uint8_tensor(mat);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3-D tensor (2x3x4 = 24 elements, TENSOR_STRUCT mode).
+ * Maximum placed deep inside the third dimension.
+ */
+static void test_max_uint8_tensor_nd_2x3x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 2u, 3u, 4u };
+    uint8_tensor_expect_t r = init_uint8_tensor(3u, shape, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* t = r.u.value;
+
+    /* Fill with 100 everywhere. */
+    for (size_t i = 0u; i < 24u; i++) {
+        set_uint8_tensor_index(t, i, 100u);
+    }
+
+    /* Place maximum at (1, 2, 1) = flat index 21. */
+    size_t idx[] = { 1u, 2u, 1u };
+    set_uint8_tensor_nd_index(t, idx, 242u);
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(t, &val), NO_ERROR);
+    assert_int_equal(val, 242u);
+
+    return_uint8_tensor(t);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint8_tensor — ascending ramp (monotonically increasing)
+// ================================================================================
+// ================================================================================
+
+/**
+ * Ascending ramp: maximum is always the last element.
+ * Verifies the full scan runs to completion.
+ */
+static void test_max_uint8_tensor_ascending_ramp(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint8_tensor_expect_t r  = init_uint8_array(260u, false, alloc);
+    assert_true(r.has_value);
+    uint8_tensor_t* arr = r.u.value;
+
+    /* 1, 2, 3, ... , 250 — 250 elements,
+     * max is 250 at index 249.
+     */
+    for (size_t i = 0u; i < 250u; i++) {
+        push_back_uint8_array(arr, (uint8_t)(i + 1u));
+    }
+
+    uint8_t val = 0u;
+    assert_int_equal(max_uint8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 250u);
+
+    return_uint8_tensor(arr);
+}
+
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -7381,6 +8000,52 @@ const struct CMUnitTest test_uint8_tensor[] = {
     /* min_uint8_tensor — TENSOR_STRUCT (N-D) mode */
     cmocka_unit_test(test_min_uint8_tensor_nd_4x4),
     cmocka_unit_test(test_min_uint8_tensor_nd_2x3x4),
+
+    /* max_uint8_tensor — null/guard */
+    cmocka_unit_test(test_max_uint8_tensor_null_tensor),
+    cmocka_unit_test(test_max_uint8_tensor_null_value),
+    cmocka_unit_test(test_max_uint8_tensor_empty),
+
+    /* max_uint8_tensor — single element */
+    cmocka_unit_test(test_max_uint8_tensor_single_element),
+    cmocka_unit_test(test_max_uint8_tensor_single_max),
+
+    /* max_uint8_tensor — max at various positions */
+    cmocka_unit_test(test_max_uint8_tensor_max_at_front),
+    cmocka_unit_test(test_max_uint8_tensor_max_at_back),
+    cmocka_unit_test(test_max_uint8_tensor_max_at_middle),
+
+    /* max_uint8_tensor — all identical */
+    cmocka_unit_test(test_max_uint8_tensor_all_identical),
+
+    /* max_uint8_tensor — boundary values */
+    cmocka_unit_test(test_max_uint8_tensor_all_max),
+    cmocka_unit_test(test_max_uint8_tensor_all_zero),
+
+    /* max_uint8_tensor — early-exit (255) at various positions */
+    cmocka_unit_test(test_max_uint8_tensor_255_at_front),
+    cmocka_unit_test(test_max_uint8_tensor_255_at_middle),
+    cmocka_unit_test(test_max_uint8_tensor_255_at_back),
+
+    /* max_uint8_tensor — large buffers (SIMD main-loop + tail) */
+    cmocka_unit_test(test_max_uint8_tensor_large_max_near_end),
+    cmocka_unit_test(test_max_uint8_tensor_large_all_identical),
+    cmocka_unit_test(test_max_uint8_tensor_large_255_at_front),
+
+    /* max_uint8_tensor — SIMD-width boundary lengths */
+    cmocka_unit_test(test_max_uint8_tensor_len_16),
+    cmocka_unit_test(test_max_uint8_tensor_len_17_max_in_tail),
+    cmocka_unit_test(test_max_uint8_tensor_len_32),
+    cmocka_unit_test(test_max_uint8_tensor_len_33_max_in_tail),
+    cmocka_unit_test(test_max_uint8_tensor_len_64),
+    cmocka_unit_test(test_max_uint8_tensor_len_65_max_in_tail),
+
+    /* max_uint8_tensor — TENSOR_STRUCT (N-D) mode */
+    cmocka_unit_test(test_max_uint8_tensor_nd_4x4),
+    cmocka_unit_test(test_max_uint8_tensor_nd_2x3x4),
+
+    /* max_uint8_tensor — ascending ramp */
+    cmocka_unit_test(test_max_uint8_tensor_ascending_ramp),
 };
 
 const size_t test_uint8_tensor_count = sizeof(test_uint8_tensor) /
@@ -9875,6 +10540,690 @@ static void test_min_int8_tensor_descending_ramp(void** state) {
  
     return_int8_tensor(arr);
 }
+// ================================================================================ 
+// ================================================================================ 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — null/guard
+// ================================================================================
+// ================================================================================
+
+/** NULL tensor must return NULL_POINTER. */
+static void test_max_int8_tensor_null_tensor(void** state) {
+    (void)state;
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(NULL, &val), NULL_POINTER);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NULL value pointer must return NULL_POINTER. */
+static void test_max_int8_tensor_null_value(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array_filled(3u, 10);
+    assert_non_null(arr);
+    assert_int_equal(max_int8_tensor(arr, NULL), NULL_POINTER);
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Empty array (len == 0) must return EMPTY. */
+static void test_max_int8_tensor_empty(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(4u, false);
+    assert_non_null(arr);
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), EMPTY);
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — single element
+// ================================================================================
+// ================================================================================
+
+/** Single-element array must return that element. */
+static void test_max_int8_tensor_single_element(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(2u, false);
+    assert_non_null(arr);
+    push_back_int8_array(arr, -42);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -42);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single-element array containing INT8_MAX must return INT8_MAX. */
+static void test_max_int8_tensor_single_max(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(2u, false);
+    assert_non_null(arr);
+    push_back_int8_array(arr, INT8_MAX);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MAX);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — maximum at various positions
+// ================================================================================
+// ================================================================================
+
+/** Maximum at the front of the array. */
+static void test_max_int8_tensor_max_at_front(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int8_array(arr, 100);
+    push_back_int8_array(arr, -10);
+    push_back_int8_array(arr, 20);
+    push_back_int8_array(arr, -30);
+    push_back_int8_array(arr, 40);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 100);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum at the back of the array. */
+static void test_max_int8_tensor_max_at_back(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int8_array(arr, -40);
+    push_back_int8_array(arr, 30);
+    push_back_int8_array(arr, -20);
+    push_back_int8_array(arr, 10);
+    push_back_int8_array(arr, 100);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 100);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum in the middle of the array. */
+static void test_max_int8_tensor_max_at_middle(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int8_array(arr, -50);
+    push_back_int8_array(arr, 40);
+    push_back_int8_array(arr, 100);
+    push_back_int8_array(arr, -30);
+    push_back_int8_array(arr, 20);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 100);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — all identical
+// ================================================================================
+// ================================================================================
+
+/** All elements identical must return that value. */
+static void test_max_int8_tensor_all_identical(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 6u; i++) {
+        push_back_int8_array(arr, -77);
+    }
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -77);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — boundary values
+// ================================================================================
+// ================================================================================
+
+/** All INT8_MAX must return INT8_MAX. */
+static void test_max_int8_tensor_all_max(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_int8_array(arr, INT8_MAX);
+    }
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MAX);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All INT8_MIN must return INT8_MIN. */
+static void test_max_int8_tensor_all_min(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_int8_array(arr, INT8_MIN);
+    }
+
+    int8_t val = 99;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MIN);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — early-exit (INT8_MAX) at various positions
+// ================================================================================
+// ================================================================================
+
+/** INT8_MAX at the front of the array. */
+static void test_max_int8_tensor_127_at_front(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int8_array(arr, INT8_MAX);
+    push_back_int8_array(arr, -50);
+    push_back_int8_array(arr, 100);
+    push_back_int8_array(arr, -100);
+
+    int8_t val = 99;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MAX);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** INT8_MAX in the middle of the array. */
+static void test_max_int8_tensor_127_at_middle(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int8_array(arr, -100);
+    push_back_int8_array(arr, 100);
+    push_back_int8_array(arr, INT8_MAX);
+    push_back_int8_array(arr, -50);
+    push_back_int8_array(arr, 25);
+
+    int8_t val = 99;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MAX);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** INT8_MAX at the back of the array. */
+static void test_max_int8_tensor_127_at_back(void** state) {
+    (void)state;
+    int8_tensor_t* arr = _make_int8_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int8_array(arr, -100);
+    push_back_int8_array(arr, 100);
+    push_back_int8_array(arr, -50);
+    push_back_int8_array(arr, 25);
+    push_back_int8_array(arr, INT8_MAX);
+
+    int8_t val = 99;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MAX);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — large buffers (SIMD main-loop + tail)
+// ================================================================================
+// ================================================================================
+
+/**
+ * 1024 elements: exercises the full SIMD main-loop.
+ * Maximum (value 126) placed near the end so the loop
+ * must run completely.
+ */
+static void test_max_int8_tensor_large_max_near_end(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    /* Overwrite element near end with maximum. */
+    set_int8_tensor_index(arr, 1020u, 126);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 126);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 identical negative elements: verifies that the SIMD
+ * horizontal reduction does not introduce zero into the result.
+ */
+static void test_max_int8_tensor_large_all_identical(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_int8_array(arr, -64);
+    }
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -64);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 elements with INT8_MAX at front: verifies the result
+ * when INT8_MAX is present in the first SIMD vector.
+ */
+static void test_max_int8_tensor_large_127_at_front(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    set_int8_tensor_index(arr, 0u, INT8_MAX);
+
+    int8_t val = 99;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT8_MAX);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — SIMD-width boundary lengths
+// ================================================================================
+// ================================================================================
+
+/**
+ * Exactly 16 elements — one full SSE2/NEON vector,
+ * no scalar tail.
+ */
+static void test_max_int8_tensor_len_16(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(20u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 16u; i++) {
+        push_back_int8_array(arr, (int8_t)(-100 + (int)i));
+    }
+
+    /* Place maximum in the last lane to test reduction. */
+    set_int8_tensor_index(arr, 15u, -8);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -8);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 17 elements — one full SSE2/NEON vector + 1 tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_int8_tensor_len_17_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(20u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 17u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    set_int8_tensor_index(arr, 16u, -8);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -8);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 32 elements — one full AVX2 vector or two
+ * SSE2/NEON vectors, no scalar tail.
+ */
+static void test_max_int8_tensor_len_32(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(40u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 32u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    set_int8_tensor_index(arr, 31u, -6);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -6);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 33 elements — one full AVX2 vector + 1 tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_int8_tensor_len_33_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(40u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 33u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    set_int8_tensor_index(arr, 32u, -6);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -6);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 64 elements — one full AVX512 vector,
+ * two AVX2 vectors, or four SSE2/NEON vectors.
+ */
+static void test_max_int8_tensor_len_64(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(70u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 64u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    set_int8_tensor_index(arr, 63u, -7);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -7);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 65 elements — one full AVX512 vector + 1 tail
+ * element. Maximum placed in the tail.
+ *
+ * Also verifies that inactive AVX512 masked lanes do not
+ * introduce zero into the signed maximum reduction.
+ */
+static void test_max_int8_tensor_len_65_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(70u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 65u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    set_int8_tensor_index(arr, 64u, -7);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -7);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — TENSOR_STRUCT (N-D) mode
+// ================================================================================
+// ================================================================================
+
+/**
+ * 4x4 matrix (TENSOR_STRUCT mode). Max must scan all
+ * 16 elements even though they are logically in rows/columns.
+ */
+static void test_max_int8_tensor_nd_4x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 4u, 4u };
+    int8_tensor_expect_t r = init_int8_tensor(2u, shape, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* mat = r.u.value;
+
+    /* Fill with ascending values [-100 .. -85]. */
+    for (size_t i = 0u; i < 16u; i++) {
+        set_int8_tensor_index(mat, i, (int8_t)(-100 + (int)i));
+    }
+
+    /* Place maximum at (2, 3) = flat index 11. */
+    size_t idx[] = { 2u, 3u };
+    set_int8_tensor_nd_index(mat, idx, -8);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(mat, &val), NO_ERROR);
+    assert_int_equal(val, -8);
+
+    return_int8_tensor(mat);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3-D tensor (2x3x4 = 24 elements, TENSOR_STRUCT mode).
+ * Maximum placed deep inside the third dimension.
+ */
+static void test_max_int8_tensor_nd_2x3x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 2u, 3u, 4u };
+    int8_tensor_expect_t r = init_int8_tensor(3u, shape, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* t = r.u.value;
+
+    /* Fill with -100 everywhere. */
+    for (size_t i = 0u; i < 24u; i++) {
+        set_int8_tensor_index(t, i, -100);
+    }
+
+    /* Place maximum at (1, 2, 1) = flat index 21. */
+    size_t idx[] = { 1u, 2u, 1u };
+    set_int8_tensor_nd_index(t, idx, -14);
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(t, &val), NO_ERROR);
+    assert_int_equal(val, -14);
+
+    return_int8_tensor(t);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — ascending ramp (monotonically increasing)
+// ================================================================================
+// ================================================================================
+
+/**
+ * Ascending ramp: maximum is always the last element.
+ * Verifies the full scan runs to completion across both
+ * negative and positive signed integer values.
+ */
+static void test_max_int8_tensor_ascending_ramp(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(260u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    /* -128, -127, ... , 120, 121 — 250 elements. */
+    for (size_t i = 0u; i < 250u; i++) {
+        push_back_int8_array(arr, (int8_t)(INT8_MIN + (int)i));
+    }
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 121);
+
+    return_int8_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int8_tensor — signed integer comparisons
+// ================================================================================
+// ================================================================================
+
+/**
+ * Array containing exclusively negative values.
+ * Verifies signed accumulator initialization, horizontal
+ * reduction, and tail handling.
+ */
+static void test_max_int8_tensor_all_negative(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_int8_array(arr, -100);
+    }
+
+    /* Place maximum in the SIMD main-loop region. */
+    set_int8_tensor_index(arr, 512u, -1);
+
+    int8_t val = 99;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -1);
+
+    return_int8_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Array containing both negative and positive values.
+ * Verifies that SIMD comparisons use signed rather than
+ * unsigned 8-bit integer ordering.
+ */
+static void test_max_int8_tensor_mixed_sign(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int8_tensor_expect_t r = init_int8_array(128u, false, alloc);
+    assert_true(r.has_value);
+    int8_tensor_t* arr = r.u.value;
+
+    const int8_t values[] = {
+        INT8_MIN, -100, -64, -1, 0, 1, 64, 126
+    };
+
+    /* Repeat the pattern to populate 128 elements. */
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_int8_array(arr, values[i % 8u]);
+    }
+
+    int8_t val = 0;
+    assert_int_equal(max_int8_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 126);
+
+    return_int8_tensor(arr);
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -10126,6 +11475,56 @@ const struct CMUnitTest test_int8_tensor[] = {
     /* min_int8_tensor — TENSOR_STRUCT (N-D) mode */
     cmocka_unit_test(test_min_int8_tensor_nd_4x4),
     cmocka_unit_test(test_min_int8_tensor_nd_2x3x4),
+
+    /* max_int8_tensor — null/guard */
+    cmocka_unit_test(test_max_int8_tensor_null_tensor),
+    cmocka_unit_test(test_max_int8_tensor_null_value),
+    cmocka_unit_test(test_max_int8_tensor_empty),
+
+    /* max_int8_tensor — single element */
+    cmocka_unit_test(test_max_int8_tensor_single_element),
+    cmocka_unit_test(test_max_int8_tensor_single_max),
+
+    /* max_int8_tensor — max at various positions */
+    cmocka_unit_test(test_max_int8_tensor_max_at_front),
+    cmocka_unit_test(test_max_int8_tensor_max_at_back),
+    cmocka_unit_test(test_max_int8_tensor_max_at_middle),
+
+    /* max_int8_tensor — all identical */
+    cmocka_unit_test(test_max_int8_tensor_all_identical),
+
+    /* max_int8_tensor — boundary values */
+    cmocka_unit_test(test_max_int8_tensor_all_max),
+    cmocka_unit_test(test_max_int8_tensor_all_min),
+
+    /* max_int8_tensor — early-exit at various positions */
+    cmocka_unit_test(test_max_int8_tensor_127_at_front),
+    cmocka_unit_test(test_max_int8_tensor_127_at_middle),
+    cmocka_unit_test(test_max_int8_tensor_127_at_back),
+
+    /* max_int8_tensor — large buffers (SIMD main-loop + tail) */
+    cmocka_unit_test(test_max_int8_tensor_large_max_near_end),
+    cmocka_unit_test(test_max_int8_tensor_large_all_identical),
+    cmocka_unit_test(test_max_int8_tensor_large_127_at_front),
+
+    /* max_int8_tensor — SIMD-width boundary lengths */
+    cmocka_unit_test(test_max_int8_tensor_len_16),
+    cmocka_unit_test(test_max_int8_tensor_len_17_max_in_tail),
+    cmocka_unit_test(test_max_int8_tensor_len_32),
+    cmocka_unit_test(test_max_int8_tensor_len_33_max_in_tail),
+    cmocka_unit_test(test_max_int8_tensor_len_64),
+    cmocka_unit_test(test_max_int8_tensor_len_65_max_in_tail),
+
+    /* max_int8_tensor — TENSOR_STRUCT (N-D) mode */
+    cmocka_unit_test(test_max_int8_tensor_nd_4x4),
+    cmocka_unit_test(test_max_int8_tensor_nd_2x3x4),
+
+    /* max_int8_tensor — ascending ramp */
+    cmocka_unit_test(test_max_int8_tensor_ascending_ramp),
+
+    /* max_int8_tensor — signed integer comparisons */
+    cmocka_unit_test(test_max_int8_tensor_all_negative),
+    cmocka_unit_test(test_max_int8_tensor_mixed_sign),
 };
 
 const size_t test_int8_tensor_count = sizeof(test_int8_tensor) /

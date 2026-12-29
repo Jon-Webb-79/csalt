@@ -158,6 +158,56 @@ static inline error_code_t simd_min_uint8(const uint8_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint8(const uint8_t* data,
+                                          size_t         len,
+                                          uint8_t*       out) {
+    uint8_t cur_max = *out;
+    size_t  i       = 0u;
+
+    if (cur_max == UINT8_MAX) return NO_ERROR;
+
+    if (len >= 16u) {
+        __m128i vmax = _mm_setzero_si128();
+
+        for (; len - i >= 16u; i += 16u) {
+            __m128i v = _mm_loadu_si128(
+                (const __m128i*)(data + i));
+            vmax = _mm_max_epu8(vmax, v);
+        }
+
+        /* Horizontal reduction: 16 -> 8 -> 4 -> 2 -> 1 */
+        vmax = _mm_max_epu8(vmax, _mm_srli_si128(vmax, 8));
+        vmax = _mm_max_epu8(vmax, _mm_srli_si128(vmax, 4));
+        vmax = _mm_max_epu8(vmax, _mm_srli_si128(vmax, 2));
+        vmax = _mm_max_epu8(vmax, _mm_srli_si128(vmax, 1));
+
+        uint8_t lane_max =
+            (uint8_t)(_mm_extract_epi16(vmax, 0) & 0xFFu);
+
+        if (lane_max > cur_max) cur_max = lane_max;
+
+        if (cur_max == UINT8_MAX) {
+            *out = UINT8_MAX;
+            return NO_ERROR;
+        }
+    }
+
+    /* Scalar tail */
+    for (; i < len; i++) {
+        if (data[i] > cur_max) {
+            cur_max = data[i];
+            if (cur_max == UINT8_MAX) {
+                *out = UINT8_MAX;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = cur_max;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SSE2_UINT8_INL */
