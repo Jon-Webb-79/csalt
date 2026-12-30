@@ -120,6 +120,57 @@ static inline error_code_t simd_min_uint16(const uint16_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint16(const uint16_t* data,
+                                          size_t len,
+                                          uint16_t* out) {
+    size_t i = 0u;
+    uint16_t max_val = *out;
+
+    if (max_val == UINT16_MAX) return NO_ERROR;
+
+    const __m128i sign = _mm_set1_epi16(INT16_MIN);
+    __m128i vmax = sign;
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        __m128i v = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        v = _mm_xor_si128(v, sign);
+        vmax = _mm_max_epi16(vmax, v);
+    }
+
+    /* Horizontal signed maximum reduction. */
+    vmax = _mm_max_epi16(vmax, _mm_srli_si128(vmax, 8));
+    vmax = _mm_max_epi16(vmax, _mm_srli_si128(vmax, 4));
+    vmax = _mm_max_epi16(vmax, _mm_srli_si128(vmax, 2));
+
+    /* Reverse the sign-bit transformation. */
+    vmax = _mm_xor_si128(vmax, sign);
+
+    uint16_t vec_max = (uint16_t)_mm_extract_epi16(vmax, 0);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == UINT16_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT16_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SSE2_UINT16_INL */

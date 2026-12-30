@@ -305,6 +305,20 @@ error_code_t min_uint16_tensor(const uint16_tensor_t* t, uint16_t* value) {
     *value = UINT16_MAX;
     return simd_min_uint16((const uint16_t*)t->base->data, t->base->len, value);
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t max_uint16_tensor(const uint16_tensor_t* t,
+                               uint16_t* value) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)            return NULL_POINTER;
+    if (t->base->data == NULL)      return EMPTY;
+    if (t->base->len == 0u)         return EMPTY;
+
+    *value = 0u;
+    return simd_max_uint16((const uint16_t*)t->base->data,
+                          t->base->len,
+                          value);
+}
 // ================================================================================
 // ================================================================================
 // eof

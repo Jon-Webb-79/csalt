@@ -166,6 +166,68 @@ static inline error_code_t simd_min_uint16(const uint16_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint16(const uint16_t* data,
+                                          size_t len,
+                                          uint16_t* out) {
+    size_t i = 0u;
+    uint16_t max_val = *out;
+
+    if (max_val == UINT16_MAX) return NO_ERROR;
+
+    __m512i vmax = _mm512_setzero_si512();
+
+    /* Process 32 elements per iteration. */
+    for (; len - i >= 32u; i += 32u) {
+        __m512i v = _mm512_loadu_si512(
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epu16(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask32 mask = (__mmask32)(
+            (UINT32_C(1) << remaining) - UINT32_C(1));
+
+        __m512i v = _mm512_maskz_loadu_epi16(
+            mask,
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epu16(vmax, v);
+    }
+
+    /* Extract the four 128-bit lanes. */
+    __m128i v0 = _mm512_castsi512_si128(vmax);
+    __m128i v1 = _mm512_extracti32x4_epi32(vmax, 1);
+    __m128i v2 = _mm512_extracti32x4_epi32(vmax, 2);
+    __m128i v3 = _mm512_extracti32x4_epi32(vmax, 3);
+
+    /* Fold the four lanes into one 128-bit vector. */
+    __m128i max01 = _mm_max_epu16(v0, v1);
+    __m128i max23 = _mm_max_epu16(v2, v3);
+    __m128i max128 = _mm_max_epu16(max01, max23);
+
+    /* Horizontal unsigned maximum reduction. */
+    max128 = _mm_max_epu16(
+        max128, _mm_srli_si128(max128, 8));
+
+    max128 = _mm_max_epu16(
+        max128, _mm_srli_si128(max128, 4));
+
+    max128 = _mm_max_epu16(
+        max128, _mm_srli_si128(max128, 2));
+
+    uint16_t vec_max = (uint16_t)_mm_extract_epi16(max128, 0);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_UINT16_INL */

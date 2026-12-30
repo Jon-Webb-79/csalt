@@ -60,6 +60,29 @@ static inline error_code_t simd_min_uint16(const uint16_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_uint16(const uint16_t* data,
+                                          size_t len,
+                                          uint16_t* out) {
+    uint16_t max_val = *out;
+
+    if (max_val == UINT16_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT16_MAX) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_UINT16_INL */

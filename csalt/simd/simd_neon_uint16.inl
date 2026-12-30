@@ -124,6 +124,63 @@ static inline error_code_t simd_min_uint16(const uint16_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint16(const uint16_t* data,
+                                          size_t len,
+                                          uint16_t* out) {
+    size_t i = 0u;
+    uint16_t max_val = *out;
+
+    if (max_val == UINT16_MAX) return NO_ERROR;
+
+    uint16x8_t vmax = vdupq_n_u16(0u);
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        uint16x8_t v = vld1q_u16(data + i);
+
+        vmax = vmaxq_u16(vmax, v);
+    }
+
+    /* Horizontal unsigned maximum reduction. */
+#if defined(__aarch64__)
+
+    uint16_t vec_max = vmaxvq_u16(vmax);
+
+#else
+
+    uint16x4_t lo = vget_low_u16(vmax);
+    uint16x4_t hi = vget_high_u16(vmax);
+
+    uint16x4_t max4 = vmax_u16(lo, hi);
+
+    max4 = vpmax_u16(max4, max4);
+    max4 = vpmax_u16(max4, max4);
+
+    uint16_t vec_max = vget_lane_u16(max4, 0);
+
+#endif
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == UINT16_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT16_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_UINT16_INL */

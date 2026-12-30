@@ -137,6 +137,71 @@ static inline error_code_t simd_min_uint16(const uint16_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint16(const uint16_t* data,
+                                          size_t len,
+                                          uint16_t* out) {
+    size_t i = 0u;
+    uint16_t max_val = *out;
+
+    if (max_val == UINT16_MAX) return NO_ERROR;
+
+    __m256i vmax = _mm256_setzero_si256();
+
+    /* Process 16 elements per iteration. */
+    for (; len - i >= 16u; i += 16u) {
+        __m256i v = _mm256_loadu_si256(
+            (const __m256i*)(data + i));
+
+        vmax = _mm256_max_epu16(vmax, v);
+    }
+
+    /* Fold the 256-bit accumulator into 128 bits. */
+    __m128i lo = _mm256_castsi256_si128(vmax);
+    __m128i hi = _mm256_extracti128_si256(vmax, 1);
+    __m128i max128 = _mm_max_epu16(lo, hi);
+
+    /* Process one additional 128-bit vector if available. */
+    if (len - i >= 8u) {
+        __m128i v = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        max128 = _mm_max_epu16(max128, v);
+        i += 8u;
+    }
+
+    /* Horizontal unsigned maximum reduction. */
+    max128 = _mm_max_epu16(
+        max128, _mm_srli_si128(max128, 8));
+
+    max128 = _mm_max_epu16(
+        max128, _mm_srli_si128(max128, 4));
+
+    max128 = _mm_max_epu16(
+        max128, _mm_srli_si128(max128, 2));
+
+    uint16_t vec_max = (uint16_t)_mm_extract_epi16(max128, 0);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == UINT16_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT16_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX2_UINT16_INL */
