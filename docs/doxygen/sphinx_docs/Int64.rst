@@ -104,6 +104,8 @@ Utility Operations
 
 .. doxygenfunction:: min_int64_tensor
 
+.. doxygenfunction:: max_int64_tensor
+
 Introspection
 -------------
 

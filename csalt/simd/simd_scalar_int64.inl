@@ -39,6 +39,30 @@ static inline error_code_t simd_min_int64(const int64_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int64(const int64_t* data,
+                                         size_t len,
+                                         int64_t* out) {
+    int64_t max_val = *out;
+
+    if (max_val == INT64_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT64_MAX) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SCALAR_MIN_INT64_INL */
 // ================================================================================
 // ================================================================================

@@ -59,6 +59,45 @@ static inline error_code_t simd_min_int64(const int64_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int64(const int64_t* data,
+                                         size_t len,
+                                         int64_t* out) {
+    size_t i = 0u;
+    int64_t max_val = *out;
+
+    if (max_val == INT64_MAX) return NO_ERROR;
+
+    const size_t vl = svcntd();
+    svint64_t vmax = svdup_n_s64(INT64_MIN);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b64(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svint64_t v = svld1_s64(pg, data + i);
+
+        vmax = svmax_s64_m(pg, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal signed maximum reduction. */
+    int64_t vec_max = svmaxv_s64(svptrue_b64(), vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SVE2_MIN_INT64_INL */
 // ================================================================================
 // ================================================================================

@@ -1117,6 +1117,90 @@ static inline error_code_t get_int64_tensor_nd_index(const int64_tensor_t* t,
     if (t == NULL || idx == NULL || out == NULL) return NULL_POINTER;
     return get_tensor_nd_index(t->base, idx, out, INT64_TYPE);
 }
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes the maximum value of an int64 tensor.
+ *
+ * Searches all populated elements of the tensor and returns the
+ * largest signed 64-bit integer value through the output pointer.
+ *
+ * This function supports both ARRAY_STRUCT and TENSOR_STRUCT modes.
+ * For multidimensional tensors, the maximum is computed across all
+ * elements regardless of the dimensionality or shape of the tensor.
+ * For dynamically allocated arrays, only populated elements are
+ * considered, not unused allocated capacity.
+ *
+ * The implementation utilizes architecture-specific SIMD instructions
+ * when supported by the target processor, with a scalar fallback
+ * otherwise. The appropriate implementation is selected at compile
+ * time.
+ *
+ * The function may terminate early if INT64_MAX
+ * (9223372036854775807) is encountered, since no larger value
+ * can be represented by an int64_t.
+ *
+ * The tensor is not modified, and no additional memory is allocated.
+ * The initial value of the output variable does not influence the
+ * result. If an error occurs, the output variable remains unchanged.
+ *
+ * @param[in] t Pointer to the int64 tensor to be evaluated.
+ * @param[out] value Pointer to an int64_t variable in which the
+ *                   maximum value will be stored.
+ *
+ * @return error_code_t indicating the status of the operation.
+ *
+ * @retval NO_ERROR The maximum value was successfully computed.
+ * @retval NULL_POINTER The tensor pointer, underlying base tensor
+ *                      pointer, or output pointer is NULL.
+ * @retval EMPTY The tensor contains no populated elements or its
+ *               underlying data pointer is NULL.
+ *
+ * @note The maximum is computed using signed integer comparisons
+ *       over the range INT64_MIN (-9223372036854775808) to
+ *       INT64_MAX (9223372036854775807).
+ * @note The output pointer must not alias the tensor's data storage.
+ * @note This function does not modify errno.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of populated elements in the tensor.
+ * SIMD acceleration may reduce the number of comparison instructions.
+ *
+ * @par Space Complexity
+ * O(1), since no additional dynamic memory is allocated.
+ *
+ * @par Example
+ * @code
+ * #include <inttypes.h>
+ * #include <stdio.h>
+ *
+ * allocator_vtable_t alloc = heap_allocator();
+ * int64_tensor_expect_t result = init_int64_array(5u, false, alloc);
+ *
+ * if (result.has_value) {
+ *     int64_tensor_t* arr = result.u.value;
+ *
+ *     push_back_int64_array(arr, -INT64_C(1500000000000000000));
+ *     push_back_int64_array(arr, -INT64_C(1000000000000000000));
+ *     push_back_int64_array(arr, -INT64_C(8000000000000000000));
+ *     push_back_int64_array(arr, -INT64_C(500000000000000000));
+ *     push_back_int64_array(arr, -INT64_C(750000000000000000));
+ *
+ *     int64_t max_val;
+ *
+ *     if (max_int64_tensor(arr, &max_val) == NO_ERROR) {
+ *         printf("Maximum: %" PRId64 "\n", max_val);
+ *     }
+ *
+ *     return_int64_tensor(arr);
+ * }
+ *
+ * // Expected output: Maximum: -500000000000000000
+ * @endcode
+ *
+ * @see min_int64_tensor
+ */
+error_code_t max_int64_tensor(const int64_tensor_t* t, int64_t* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus
