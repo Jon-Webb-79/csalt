@@ -157,6 +157,53 @@ static inline error_code_t simd_min_float(const float* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_float(const float* data,
+                                          size_t len,
+                                          float* out) {
+    size_t i = 0u;
+    float max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    const size_t vl = svcntw();
+    svfloat32_t vmax = svdup_n_f32(-INFINITY);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b32(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svfloat32_t v = svld1_f32(pg, data + i);
+
+        /* Exclude NaN elements from the active predicate. */
+        svbool_t ordered = svcmpeq_f32(pg, v, v);
+
+        /* Preserve accumulator values in inactive lanes. */
+        vmax = svmaxnm_f32_m(ordered, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal maximum-number reduction. */
+    float vec_max = svmaxnmv_f32(svptrue_b32(), vmax);
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0f && max_val == 0.0f &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE_FLOAT_INL */

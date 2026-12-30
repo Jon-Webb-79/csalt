@@ -167,6 +167,90 @@ static inline error_code_t simd_min_float(const float* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed floating-point maximum using NEON.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero.
+ */
+static inline float32x4_t simd_max_ps_neon(float32x4_t a,
+                                           float32x4_t b) {
+    /* NaN values do not compare equal to themselves. */
+    uint32x4_t ordered = vceqq_f32(b, b);
+
+    /* Replace NaN elements with the corresponding accumulator. */
+    b = vbslq_f32(ordered, b, a);
+
+    return vmaxq_f32(a, b);
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_float(const float* data,
+                                          size_t len,
+                                          float* out) {
+    size_t i = 0u;
+    float max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    float32x4_t vmax = vdupq_n_f32(-INFINITY);
+
+    /* Process 4 elements per iteration. */
+    for (; len - i >= 4u; i += 4u) {
+        float32x4_t v = vld1q_f32(data + i);
+
+        vmax = simd_max_ps_neon(vmax, v);
+    }
+
+    /* Horizontal maximum reduction. */
+#if defined(__aarch64__)
+
+    float vec_max = vmaxvq_f32(vmax);
+
+#else
+
+    float32x2_t max2 = vmax_f32(
+        vget_low_f32(vmax),
+        vget_high_f32(vmax));
+
+    max2 = vpmax_f32(max2, max2);
+
+    float vec_max = vget_lane_f32(max2, 0);
+
+#endif
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0f && max_val == 0.0f &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    if (max_val == INFINITY) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        float v = data[i];
+
+        if (isnan(v)) continue;
+
+        if (v > max_val ||
+            (v == 0.0f && max_val == 0.0f && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_FLOAT_INL */

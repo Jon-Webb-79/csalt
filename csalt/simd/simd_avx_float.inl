@@ -229,6 +229,114 @@ static inline error_code_t simd_min_float(const float* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed floating-point maximum across 256 bits.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero.
+ */
+static inline __m256 simd_max_ps_avx(__m256 a, __m256 b) {
+    __m256 ordered = _mm256_cmp_ps(b, b, _CMP_ORD_Q);
+
+    b = _mm256_blendv_ps(a, b, ordered);
+
+    __m256 ab = _mm256_max_ps(a, b);
+    __m256 ba = _mm256_max_ps(b, a);
+
+    return _mm256_and_ps(ab, ba);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed floating-point maximum across 128 bits.
+ */
+static inline __m128 simd_max_ps_avx_128(__m128 a, __m128 b) {
+    __m128 ordered = _mm_cmp_ps(b, b, _CMP_ORD_Q);
+
+    b = _mm_blendv_ps(a, b, ordered);
+
+    __m128 ab = _mm_max_ps(a, b);
+    __m128 ba = _mm_max_ps(b, a);
+
+    return _mm_and_ps(ab, ba);
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_float(const float* data,
+                                          size_t len,
+                                          float* out) {
+    size_t i = 0u;
+    float max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    __m256 vmax = _mm256_set1_ps(-INFINITY);
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        __m256 v = _mm256_loadu_ps(data + i);
+
+        vmax = simd_max_ps_avx(vmax, v);
+    }
+
+    /* Fold the 256-bit accumulator into 128 bits. */
+    __m128 lo = _mm256_castps256_ps128(vmax);
+    __m128 hi = _mm256_extractf128_ps(vmax, 1);
+
+    __m128 max128 = simd_max_ps_avx_128(lo, hi);
+
+    /* Process one additional 128-bit vector if available. */
+    if (len - i >= 4u) {
+        __m128 v = _mm_loadu_ps(data + i);
+
+        max128 = simd_max_ps_avx_128(max128, v);
+        i += 4u;
+    }
+
+    /* Horizontal maximum reduction. */
+    max128 = simd_max_ps_avx_128(
+        max128,
+        _mm_shuffle_ps(max128, max128, _MM_SHUFFLE(1, 0, 3, 2)));
+
+    max128 = simd_max_ps_avx_128(
+        max128,
+        _mm_shuffle_ps(max128, max128, _MM_SHUFFLE(2, 3, 0, 1)));
+
+    float vec_max = _mm_cvtss_f32(max128);
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0f && max_val == 0.0f &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    if (max_val == INFINITY) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        float v = data[i];
+
+        if (isnan(v)) continue;
+
+        if (v > max_val ||
+            (v == 0.0f && max_val == 0.0f && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX_FLOAT_INL */

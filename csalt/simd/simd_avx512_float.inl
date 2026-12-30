@@ -258,6 +258,91 @@ static inline error_code_t simd_min_float(const float* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed floating-point maximum across 512 bits.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero.
+ *
+ * Requires AVX512F.
+ */
+static inline __m512 simd_max_ps_avx512(__m512 a, __m512 b) {
+    __mmask16 ordered = _mm512_cmp_ps_mask(b, b, _CMP_ORD_Q);
+
+    /* Replace NaN elements with the corresponding accumulator. */
+    b = _mm512_mask_mov_ps(a, ordered, b);
+
+    __m512 ab = _mm512_max_ps(a, b);
+    __m512 ba = _mm512_max_ps(b, a);
+
+    /* Use integer bitwise AND to avoid requiring AVX512DQ. */
+    return _mm512_castsi512_ps(
+        _mm512_and_si512(
+            _mm512_castps_si512(ab),
+            _mm512_castps_si512(ba)));
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_float(const float* data,
+                                          size_t len,
+                                          float* out) {
+    size_t i = 0u;
+    float max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    const __m512 min_vec = _mm512_set1_ps(-INFINITY);
+    __m512 vmax = min_vec;
+
+    /* Process 16 elements per iteration. */
+    for (; len - i >= 16u; i += 16u) {
+        __m512 v = _mm512_loadu_ps(data + i);
+
+        vmax = simd_max_ps_avx512(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask16 mask = (__mmask16)(
+            (UINT32_C(1) << remaining) - UINT32_C(1));
+
+        /* Inactive lanes must contain negative infinity. */
+        __m512 v = _mm512_mask_loadu_ps(
+            min_vec,
+            mask,
+            data + i);
+
+        vmax = simd_max_ps_avx512(vmax, v);
+    }
+
+    /* Identify positive-zero lanes before horizontal reduction. */
+    __mmask16 positive_zero = _mm512_cmpeq_epi32_mask(
+        _mm512_castps_si512(vmax),
+        _mm512_setzero_si512());
+
+    /* Horizontal maximum reduction. */
+    float vec_max = _mm512_reduce_max_ps(vmax);
+
+    /* Resolve signed-zero ties independently of reduction order. */
+    if (vec_max == 0.0f && positive_zero != 0u) {
+        vec_max = 0.0f;
+    }
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0f && max_val == 0.0f &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_FLOAT_INL */

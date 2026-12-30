@@ -64,6 +64,37 @@ static bool simd_floats_equal(const float* a,
     }
     return true;
 }
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_float(const float* data,
+                                          size_t len,
+                                          float* out) {
+    float max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        float v = data[i];
+
+        /* Ignore NaN values. */
+        if (isnan(v)) continue;
+
+        /* Prefer positive zero over negative zero. */
+        if (v > max_val ||
+            (v == 0.0f && max_val == 0.0f && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_FLOAT_INL */
