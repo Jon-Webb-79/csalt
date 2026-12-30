@@ -105,6 +105,52 @@ static inline error_code_t simd_min_int32(const int32_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int32(const int32_t* data,
+                                         size_t len,
+                                         int32_t* out) {
+    size_t i = 0u;
+    int32_t max_val = *out;
+
+    if (max_val == INT32_MAX) return NO_ERROR;
+
+    const __m512i min_vec = _mm512_set1_epi32(INT32_MIN);
+    __m512i vmax = min_vec;
+
+    /* Process 16 elements per iteration. */
+    for (; len - i >= 16u; i += 16u) {
+        __m512i v = _mm512_loadu_si512(
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epi32(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask16 mask = (__mmask16)(
+            (UINT32_C(1) << remaining) - UINT32_C(1));
+
+        /* Inactive lanes must contain INT32_MIN, not zero. */
+        __m512i v = _mm512_mask_loadu_epi32(
+            min_vec,
+            mask,
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epi32(vmax, v);
+    }
+
+    /* Horizontal signed maximum reduction. */
+    int32_t vec_max = _mm512_reduce_max_epi32(vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_AVX512_MIN_INT32_INL */
 // ================================================================================
 // ================================================================================

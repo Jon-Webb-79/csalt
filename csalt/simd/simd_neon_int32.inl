@@ -53,6 +53,63 @@ static inline error_code_t simd_min_int32(const int32_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int32(const int32_t* data,
+                                         size_t len,
+                                         int32_t* out) {
+    size_t i = 0u;
+    int32_t max_val = *out;
+
+    if (max_val == INT32_MAX) return NO_ERROR;
+
+    int32x4_t vmax = vdupq_n_s32(INT32_MIN);
+
+    /* Process 4 elements per iteration. */
+    for (; len - i >= 4u; i += 4u) {
+        int32x4_t v = vld1q_s32(data + i);
+
+        vmax = vmaxq_s32(vmax, v);
+    }
+
+    /* Horizontal signed maximum reduction. */
+#if defined(__aarch64__)
+
+    int32_t vec_max = vmaxvq_s32(vmax);
+
+#else
+
+    int32x2_t lo = vget_low_s32(vmax);
+    int32x2_t hi = vget_high_s32(vmax);
+
+    int32x2_t max2 = vmax_s32(lo, hi);
+
+    max2 = vpmax_s32(max2, max2);
+
+    int32_t vec_max = vget_lane_s32(max2, 0);
+
+#endif
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == INT32_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT32_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_NEON_MIN_INT32_INL */
 // ================================================================================
 // ================================================================================

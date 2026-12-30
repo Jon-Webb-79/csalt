@@ -80,6 +80,69 @@ static inline error_code_t simd_min_int32(const int32_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int32(const int32_t* data,
+                                         size_t len,
+                                         int32_t* out) {
+    size_t i = 0u;
+    int32_t max_val = *out;
+
+    if (max_val == INT32_MAX) return NO_ERROR;
+
+    __m128i vmax0 = _mm_set1_epi32(INT32_MIN);
+    __m128i vmax1 = _mm_set1_epi32(INT32_MIN);
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        __m128i v0 = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        __m128i v1 = _mm_loadu_si128(
+            (const __m128i*)(data + i + 4u));
+
+        vmax0 = _mm_max_epi32(vmax0, v0);
+        vmax1 = _mm_max_epi32(vmax1, v1);
+    }
+
+    /* Combine the two accumulators. */
+    __m128i vmax = _mm_max_epi32(vmax0, vmax1);
+
+    /* Process one additional 128-bit vector if available. */
+    if (len - i >= 4u) {
+        __m128i v = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        vmax = _mm_max_epi32(vmax, v);
+        i += 4u;
+    }
+
+    /* Horizontal signed maximum reduction. */
+    vmax = _mm_max_epi32(vmax, _mm_srli_si128(vmax, 8));
+    vmax = _mm_max_epi32(vmax, _mm_srli_si128(vmax, 4));
+
+    int32_t vec_max = _mm_cvtsi128_si32(vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == INT32_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT32_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_AVX2_MIN_INT32_INL */
 // ================================================================================
 // ================================================================================

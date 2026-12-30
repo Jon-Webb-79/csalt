@@ -314,6 +314,19 @@ error_code_t min_int32_tensor(const int32_tensor_t* t, int32_t* value) {
     *value = INT32_MAX;
     return simd_min_int32((const int32_t*)t->base->data, t->base->len, value);
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t max_int32_tensor(const int32_tensor_t* t, int32_t* value) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)            return NULL_POINTER;
+    if (t->base->data == NULL)      return EMPTY;
+    if (t->base->len == 0u)         return EMPTY;
+
+    *value = INT32_MIN;
+    return simd_max_int32((const int32_t*)t->base->data,
+                         t->base->len,
+                         value);
+}
 // ================================================================================
 // ================================================================================
 // eof

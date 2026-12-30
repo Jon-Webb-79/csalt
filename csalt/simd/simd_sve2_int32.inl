@@ -59,6 +59,45 @@ static inline error_code_t simd_min_int32(const int32_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int32(const int32_t* data,
+                                         size_t len,
+                                         int32_t* out) {
+    size_t i = 0u;
+    int32_t max_val = *out;
+
+    if (max_val == INT32_MAX) return NO_ERROR;
+
+    const size_t vl = svcntw();
+    svint32_t vmax = svdup_n_s32(INT32_MIN);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b32(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svint32_t v = svld1_s32(pg, data + i);
+
+        vmax = svmax_s32_m(pg, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal signed maximum reduction. */
+    int32_t vec_max = svmaxv_s32(svptrue_b32(), vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SVE2_MIN_INT32_INL */
 // ================================================================================
 // ================================================================================

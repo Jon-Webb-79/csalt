@@ -39,6 +39,30 @@ static inline error_code_t simd_min_int32(const int32_t* data,
     return NO_ERROR;
 }
 
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int32(const int32_t* data,
+                                         size_t len,
+                                         int32_t* out) {
+    int32_t max_val = *out;
+
+    if (max_val == INT32_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT32_MAX) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_SCALAR_MIN_INT32_INL */
 // ================================================================================
 // ================================================================================
