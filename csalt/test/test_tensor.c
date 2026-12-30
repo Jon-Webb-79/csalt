@@ -27576,6 +27576,793 @@ static void test_min_uint64_tensor_descending_ramp(void** state) {
  
     return_uint64_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — null/guard
+// ================================================================================
+// ================================================================================
+
+/** NULL tensor must return NULL_POINTER. */
+static void test_max_uint64_tensor_null_tensor(void** state) {
+    (void)state;
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(NULL, &val), NULL_POINTER);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NULL value pointer must return NULL_POINTER. */
+static void test_max_uint64_tensor_null_value(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array_filled(3u, 1000u);
+    assert_non_null(arr);
+
+    assert_int_equal(max_uint64_tensor(arr, NULL), NULL_POINTER);
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Empty array (len == 0) must return EMPTY. */
+static void test_max_uint64_tensor_empty(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(4u, false);
+    assert_non_null(arr);
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), EMPTY);
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — single element
+// ================================================================================
+// ================================================================================
+
+/** Single-element array must return that element. */
+static void test_max_uint64_tensor_single_element(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(15000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single-element array containing UINT64_MAX. */
+static void test_max_uint64_tensor_single_max(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_MAX);
+
+    uint64_t val = 99u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — maximum at various positions
+// ================================================================================
+// ================================================================================
+
+/** Maximum at the front of the array. */
+static void test_max_uint64_tensor_max_at_front(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(15000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(8000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum at the back of the array. */
+static void test_max_uint64_tensor_max_at_back(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(8000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(15000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum in the middle of the array. */
+static void test_max_uint64_tensor_max_at_middle(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(15000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(8000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — all identical
+// ================================================================================
+// ================================================================================
+
+/** All elements identical must return that value. */
+static void test_max_uint64_tensor_all_identical(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 6u; i++) {
+        push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(12000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — boundary values
+// ================================================================================
+// ================================================================================
+
+/** All UINT64_MAX must return UINT64_MAX. */
+static void test_max_uint64_tensor_all_max(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_uint64_array(arr, UINT64_MAX);
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All zero elements must return zero. */
+static void test_max_uint64_tensor_all_zero(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_uint64_array(arr, 0u);
+    }
+
+    uint64_t val = 99u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 0u);
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — early-exit (UINT64_MAX) at various positions
+// ================================================================================
+// ================================================================================
+
+/** UINT64_MAX at the front of the array. */
+static void test_max_uint64_tensor_uint64_max_at_front(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_MAX);
+    push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+
+    uint64_t val = 99u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** UINT64_MAX in the middle of the array. */
+static void test_max_uint64_tensor_uint64_max_at_middle(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    push_back_uint64_array(arr, UINT64_MAX);
+    push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(8000000000000000000));
+
+    uint64_t val = 99u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** UINT64_MAX at the back of the array. */
+static void test_max_uint64_tensor_uint64_max_at_back(void** state) {
+    (void)state;
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+    push_back_uint64_array(arr, UINT64_C(8000000000000000000));
+    push_back_uint64_array(arr, UINT64_MAX);
+
+    uint64_t val = 99u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — large buffers (SIMD main-loop)
+// ================================================================================
+// ================================================================================
+
+/**
+ * 1024 elements: exercises the full SIMD main-loop.
+ * Maximum (UINT64_MAX - 1) placed near the end.
+ */
+static void test_max_uint64_tensor_large_max_near_end(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    /* Overwrite element near end with maximum. */
+    set_uint64_tensor_index(arr, 1020u, UINT64_MAX - 1u);
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX - 1u);
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 identical elements above INT64_MAX.
+ * Verifies unsigned SIMD accumulation and horizontal reduction.
+ */
+static void test_max_uint64_tensor_large_all_identical(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(12000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 elements with UINT64_MAX at front.
+ * Verifies correctness when UINT64_MAX is present in
+ * the first SIMD vector.
+ */
+static void test_max_uint64_tensor_large_uint64_max_at_front(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    set_uint64_tensor_index(arr, 0u, UINT64_MAX);
+
+    uint64_t val = 99u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — SIMD-width boundary lengths
+// ================================================================================
+// ================================================================================
+
+/**
+ * Exactly 2 elements — one full SSE2/NEON vector,
+ * no scalar tail.
+ */
+static void test_max_uint64_tensor_len_2(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(4u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 2u; i++) {
+        push_back_uint64_array(
+            arr, UINT64_C(1000000000000000000) + (uint64_t)i);
+    }
+
+    /* Place maximum in the last lane to test reduction. */
+    set_uint64_tensor_index(arr, 1u, UINT64_C(15000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3 elements — one full SSE2/NEON vector + 1 tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_uint64_tensor_len_3_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(4u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 3u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    set_uint64_tensor_index(arr, 2u, UINT64_C(15000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 4 elements — one full AVX2 vector or two
+ * SSE2/NEON vectors, no scalar tail.
+ */
+static void test_max_uint64_tensor_len_4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(8u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 4u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    set_uint64_tensor_index(arr, 3u, UINT64_C(16000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(16000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 5 elements — one full AVX2 vector + 1 tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_uint64_tensor_len_5_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(8u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    set_uint64_tensor_index(arr, 4u, UINT64_C(16000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(16000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 8 elements — one full AVX512 vector,
+ * two AVX2 vectors, or four SSE2/NEON vectors.
+ */
+static void test_max_uint64_tensor_len_8(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(12u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    set_uint64_tensor_index(arr, 7u, UINT64_C(17000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(17000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 9 elements — one full AVX512 vector + 1 tail
+ * element. Maximum placed in the tail.
+ *
+ * Also exercises AVX512 masked tail processing.
+ */
+static void test_max_uint64_tensor_len_9_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(12u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    set_uint64_tensor_index(arr, 8u, UINT64_C(17000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(17000000000000000000));
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — TENSOR_STRUCT (N-D) mode
+// ================================================================================
+// ================================================================================
+
+/**
+ * 4x4 matrix (TENSOR_STRUCT mode). Max must scan all
+ * 16 elements regardless of their logical arrangement.
+ */
+static void test_max_uint64_tensor_nd_4x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 4u, 4u };
+    uint64_tensor_expect_t r = init_uint64_tensor(2u, shape, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* mat = r.u.value;
+
+    /* Fill with ascending values. */
+    for (size_t i = 0u; i < 16u; i++) {
+        set_uint64_tensor_index(
+            mat, i, (uint64_t)i * UINT64_C(1000000000000000));
+    }
+
+    /* Place maximum at (2, 3) = flat index 11. */
+    size_t idx[] = { 2u, 3u };
+    set_uint64_tensor_nd_index(
+        mat, idx, UINT64_C(15000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(mat, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(15000000000000000000));
+
+    return_uint64_tensor(mat);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3-D tensor (2x3x4 = 24 elements, TENSOR_STRUCT mode).
+ * Maximum placed deep inside the third dimension.
+ */
+static void test_max_uint64_tensor_nd_2x3x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 2u, 3u, 4u };
+    uint64_tensor_expect_t r = init_uint64_tensor(3u, shape, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* t = r.u.value;
+
+    for (size_t i = 0u; i < 24u; i++) {
+        set_uint64_tensor_index(t, i, UINT64_C(1000000000000000000));
+    }
+
+    /* Place maximum at (1, 2, 1) = flat index 21. */
+    size_t idx[] = { 1u, 2u, 1u };
+    set_uint64_tensor_nd_index(
+        t, idx, UINT64_C(16000000000000000000));
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(t, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(16000000000000000000));
+
+    return_uint64_tensor(t);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — ascending ramp (monotonically increasing)
+// ================================================================================
+// ================================================================================
+
+/**
+ * Ascending ramp: maximum is always the last element.
+ * Verifies the full scan across the unsigned 64-bit range,
+ * including values above INT64_MAX.
+ */
+static void test_max_uint64_tensor_ascending_ramp(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(260u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 250u; i++) {
+        push_back_uint64_array(
+            arr, (uint64_t)(i + 1u) * UINT64_C(70000000000000000));
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(17500000000000000000));
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — unsigned integer comparisons
+// ================================================================================
+// ================================================================================
+
+/**
+ * Array containing exclusively values below or equal to INT64_MAX.
+ *
+ * Verifies that unsigned maximum emulation does not introduce
+ * an artificial maximum at the signed 64-bit boundary.
+ *
+ * Also exercises multiple SIMD iterations and tail processing.
+ */
+static void test_max_uint64_tensor_below_signed_boundary(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+    }
+
+    /* Place maximum at the signed integer upper boundary. */
+    set_uint64_tensor_index(arr, 512u, (uint64_t)INT64_MAX);
+
+    uint64_t val = UINT64_MAX;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, (uint64_t)INT64_MAX);
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Array containing values on both sides of INT64_MAX,
+ * as well as the internal 32-bit comparison boundaries.
+ *
+ * Verifies that SIMD comparisons use unsigned rather than
+ * signed 64-bit integer ordering.
+ */
+static void test_max_uint64_tensor_unsigned_comparison(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(128u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    const uint64_t values[] = {
+        UINT64_C(0x0000000000000000),
+        UINT64_C(0x000000007FFFFFFF),
+        UINT64_C(0x0000000080000000),
+        UINT64_C(0x00000000FFFFFFFF),
+        UINT64_C(0x0000000100000000),
+        UINT64_C(0x7FFFFFFFFFFFFFFF),
+        UINT64_C(0x8000000000000000),
+        UINT64_C(0xFFFFFFFFFFFFFFFE)
+    };
+
+    /* Repeat the pattern to populate 128 elements. */
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_uint64_array(arr, values[i % 8u]);
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_MAX - 1u);
+
+    return_uint64_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_uint64_tensor — 32-bit portion comparisons
+// ================================================================================
+// ================================================================================
+
+/**
+ * All elements have identical upper 32-bit portions.
+ *
+ * The maximum must be determined exclusively by unsigned
+ * comparisons of the lower 32-bit portions.
+ *
+ * Values intentionally cross the signed 32-bit boundary.
+ */
+static void test_max_uint64_tensor_equal_upper_bits(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(128u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    const uint64_t values[] = {
+        UINT64_C(0x1234567800000000),
+        UINT64_C(0x123456787FFFFFFF),
+        UINT64_C(0x1234567880000000),
+        UINT64_C(0x1234567880000001),
+        UINT64_C(0x12345678FFFFFFFF),
+        UINT64_C(0x1234567800000001),
+        UINT64_C(0x12345678FFFFFFFE),
+        UINT64_C(0x1234567840000000)
+    };
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_uint64_array(arr, values[i % 8u]);
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(0x12345678FFFFFFFF));
+
+    return_uint64_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Elements have differing upper and lower 32-bit portions.
+ *
+ * Verifies that the upper 32-bit portions take precedence
+ * over the lower 32-bit portions when determining the maximum.
+ *
+ * Also exercises unsigned ordering of the upper portions
+ * across their signed 32-bit boundary.
+ */
+static void test_max_uint64_tensor_upper_bits_precedence(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    uint64_tensor_expect_t r = init_uint64_array(128u, false, alloc);
+    assert_true(r.has_value);
+    uint64_tensor_t* arr = r.u.value;
+
+    const uint64_t values[] = {
+        UINT64_C(0x12345678FFFFFFFF),
+        UINT64_C(0x1234567900000000),
+        UINT64_C(0x7FFFFFFFFFFFFFFF),
+        UINT64_C(0x8000000000000000),
+        UINT64_C(0x80000000FFFFFFFF),
+        UINT64_C(0x8000000100000000),
+        UINT64_C(0x00000000FFFFFFFF),
+        UINT64_C(0x0000000100000000)
+    };
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_uint64_array(arr, values[i % 8u]);
+    }
+
+    uint64_t val = 0u;
+    assert_int_equal(max_uint64_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, UINT64_C(0x8000000100000000));
+
+    return_uint64_tensor(arr);
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -27817,6 +28604,60 @@ const struct CMUnitTest test_uint64_tensor[] = {
     /* min_uint64_tensor — TENSOR_STRUCT (N-D) mode */
     cmocka_unit_test(test_min_uint64_tensor_nd_4x4),
     cmocka_unit_test(test_min_uint64_tensor_nd_2x3x4),
+
+    /* max_uint64_tensor — null/guard */
+    cmocka_unit_test(test_max_uint64_tensor_null_tensor),
+    cmocka_unit_test(test_max_uint64_tensor_null_value),
+    cmocka_unit_test(test_max_uint64_tensor_empty),
+
+    /* max_uint64_tensor — single element */
+    cmocka_unit_test(test_max_uint64_tensor_single_element),
+    cmocka_unit_test(test_max_uint64_tensor_single_max),
+
+    /* max_uint64_tensor — max at various positions */
+    cmocka_unit_test(test_max_uint64_tensor_max_at_front),
+    cmocka_unit_test(test_max_uint64_tensor_max_at_back),
+    cmocka_unit_test(test_max_uint64_tensor_max_at_middle),
+
+    /* max_uint64_tensor — all identical */
+    cmocka_unit_test(test_max_uint64_tensor_all_identical),
+
+    /* max_uint64_tensor — boundary values */
+    cmocka_unit_test(test_max_uint64_tensor_all_max),
+    cmocka_unit_test(test_max_uint64_tensor_all_zero),
+
+    /* max_uint64_tensor — early-exit at various positions */
+    cmocka_unit_test(test_max_uint64_tensor_uint64_max_at_front),
+    cmocka_unit_test(test_max_uint64_tensor_uint64_max_at_middle),
+    cmocka_unit_test(test_max_uint64_tensor_uint64_max_at_back),
+
+    /* max_uint64_tensor — large buffers (SIMD main-loop) */
+    cmocka_unit_test(test_max_uint64_tensor_large_max_near_end),
+    cmocka_unit_test(test_max_uint64_tensor_large_all_identical),
+    cmocka_unit_test(test_max_uint64_tensor_large_uint64_max_at_front),
+
+    /* max_uint64_tensor — SIMD-width boundary lengths */
+    cmocka_unit_test(test_max_uint64_tensor_len_2),
+    cmocka_unit_test(test_max_uint64_tensor_len_3_max_in_tail),
+    cmocka_unit_test(test_max_uint64_tensor_len_4),
+    cmocka_unit_test(test_max_uint64_tensor_len_5_max_in_tail),
+    cmocka_unit_test(test_max_uint64_tensor_len_8),
+    cmocka_unit_test(test_max_uint64_tensor_len_9_max_in_tail),
+
+    /* max_uint64_tensor — TENSOR_STRUCT (N-D) mode */
+    cmocka_unit_test(test_max_uint64_tensor_nd_4x4),
+    cmocka_unit_test(test_max_uint64_tensor_nd_2x3x4),
+
+    /* max_uint64_tensor — ascending ramp */
+    cmocka_unit_test(test_max_uint64_tensor_ascending_ramp),
+
+    /* max_uint64_tensor — unsigned integer comparisons */
+    cmocka_unit_test(test_max_uint64_tensor_below_signed_boundary),
+    cmocka_unit_test(test_max_uint64_tensor_unsigned_comparison),
+
+    /* max_uint64_tensor — 32-bit portion comparisons */
+    cmocka_unit_test(test_max_uint64_tensor_equal_upper_bits),
+    cmocka_unit_test(test_max_uint64_tensor_upper_bits_precedence),
 };
 
 const size_t test_uint64_tensor_count = sizeof(test_uint64_tensor) /

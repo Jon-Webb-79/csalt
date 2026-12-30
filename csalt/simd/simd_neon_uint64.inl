@@ -106,6 +106,71 @@ static inline error_code_t simd_min_uint64(const uint64_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+#if defined(__aarch64__)
+
+/**
+ * @brief Emulates an unsigned 64-bit SIMD maximum using NEON.
+ */
+static inline uint64x2_t simd_max_epu64_neon(uint64x2_t a,
+                                           uint64x2_t b) {
+    uint64x2_t mask = vcgtq_u64(a, b);
+
+    return vbslq_u64(mask, a, b);
+}
+
+#endif
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint64(const uint64_t* data,
+                                          size_t len,
+                                          uint64_t* out) {
+    size_t i = 0u;
+    uint64_t max_val = *out;
+
+    if (max_val == UINT64_MAX) return NO_ERROR;
+
+#if defined(__aarch64__)
+
+    uint64x2_t vmax = vdupq_n_u64(0u);
+
+    /* Process 2 elements per iteration. */
+    for (; len - i >= 2u; i += 2u) {
+        uint64x2_t v = vld1q_u64(data + i);
+
+        vmax = simd_max_epu64_neon(vmax, v);
+    }
+
+    /* Horizontal unsigned maximum reduction. */
+    uint64_t lo = vgetq_lane_u64(vmax, 0);
+    uint64_t hi = vgetq_lane_u64(vmax, 1);
+
+    uint64_t vec_max = (lo > hi) ? lo : hi;
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == UINT64_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+#endif
+
+    /* Process remaining elements, or use scalar fallback
+       for 32-bit ARM targets. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT64_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_UINT64_INL */

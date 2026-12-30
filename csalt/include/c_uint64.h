@@ -1125,6 +1125,89 @@ static inline error_code_t get_uint64_tensor_nd_index(const uint64_tensor_t* t,
     if (t == NULL || idx == NULL || out == NULL) return NULL_POINTER;
     return get_tensor_nd_index(t->base, idx, out, UINT64_TYPE);
 }
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the maximum value of a uint64 tensor.
+ *
+ * Searches all populated elements of the tensor and returns the
+ * largest unsigned 64-bit integer value through the output pointer.
+ *
+ * This function supports both ARRAY_STRUCT and TENSOR_STRUCT modes.
+ * For multidimensional tensors, the maximum is computed across all
+ * elements regardless of the dimensionality or shape of the tensor.
+ * For dynamically allocated arrays, only populated elements are
+ * considered, not unused allocated capacity.
+ *
+ * The implementation utilizes architecture-specific SIMD instructions
+ * when supported by the target processor, with a scalar fallback
+ * otherwise. The appropriate implementation is selected at compile
+ * time.
+ *
+ * The function may terminate early if UINT64_MAX
+ * (18446744073709551615) is encountered, since no larger value
+ * can be represented by a uint64_t.
+ *
+ * The tensor is not modified, and no additional memory is allocated.
+ * The initial value of the output variable does not influence the
+ * result. If an error occurs, the output variable remains unchanged.
+ *
+ * @param[in] t Pointer to the uint64 tensor to be evaluated.
+ * @param[out] value Pointer to a uint64_t variable in which the
+ *                   maximum value will be stored.
+ *
+ * @return error_code_t indicating the status of the operation.
+ *
+ * @retval NO_ERROR The maximum value was successfully computed.
+ * @retval NULL_POINTER The tensor pointer, underlying base tensor
+ *                      pointer, or output pointer is NULL.
+ * @retval EMPTY The tensor contains no populated elements or its
+ *               underlying data pointer is NULL.
+ *
+ * @note The maximum is computed using unsigned integer comparisons
+ *       over the range 0 to UINT64_MAX (18446744073709551615).
+ * @note The output pointer must not alias the tensor's data storage.
+ * @note This function does not modify errno.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of populated elements in the tensor.
+ * SIMD acceleration may reduce the number of comparison instructions.
+ *
+ * @par Space Complexity
+ * O(1), since no additional dynamic memory is allocated.
+ *
+ * @par Example
+ * @code
+ * #include <inttypes.h>
+ * #include <stdio.h>
+ *
+ * allocator_vtable_t alloc = heap_allocator();
+ * uint64_tensor_expect_t result = init_uint64_array(5u, false, alloc);
+ *
+ * if (result.has_value) {
+ *     uint64_tensor_t* arr = result.u.value;
+ *
+ *     push_back_uint64_array(arr, UINT64_C(1000000000000000000));
+ *     push_back_uint64_array(arr, UINT64_C(15000000000000000000));
+ *     push_back_uint64_array(arr, UINT64_C(5000000000000000000));
+ *     push_back_uint64_array(arr, UINT64_C(12000000000000000000));
+ *     push_back_uint64_array(arr, UINT64_C(8000000000000000000));
+ *
+ *     uint64_t max_val;
+ *
+ *     if (max_uint64_tensor(arr, &max_val) == NO_ERROR) {
+ *         printf("Maximum: %" PRIu64 "\n", max_val);
+ *     }
+ *
+ *     return_uint64_tensor(arr);
+ * }
+ *
+ * // Expected output: Maximum: 15000000000000000000
+ * @endcode
+ *
+ * @see min_uint64_tensor
+ */
+error_code_t max_uint64_tensor(const uint64_tensor_t* t, uint64_t* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

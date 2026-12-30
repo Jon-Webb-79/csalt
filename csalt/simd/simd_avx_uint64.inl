@@ -110,6 +110,85 @@ static inline error_code_t simd_min_uint64(const uint64_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Emulates an unsigned 64-bit SIMD maximum using SSE4.2.
+ */
+static inline __m128i simd_max_epu64_avx(__m128i a, __m128i b) {
+    const __m128i sign = _mm_set1_epi64x(INT64_MIN);
+
+    __m128i a_signed = _mm_xor_si128(a, sign);
+    __m128i b_signed = _mm_xor_si128(b, sign);
+
+    __m128i mask = _mm_cmpgt_epi64(a_signed, b_signed);
+
+    return _mm_blendv_epi8(b, a, mask);
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint64(const uint64_t* data,
+                                          size_t len,
+                                          uint64_t* out) {
+    size_t i = 0u;
+    uint64_t max_val = *out;
+
+    if (max_val == UINT64_MAX) return NO_ERROR;
+
+    __m128i vmax0 = _mm_setzero_si128();
+    __m128i vmax1 = _mm_setzero_si128();
+
+    /* Process 4 elements per iteration. */
+    for (; len - i >= 4u; i += 4u) {
+        __m128i v0 = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        __m128i v1 = _mm_loadu_si128(
+            (const __m128i*)(data + i + 2u));
+
+        vmax0 = simd_max_epu64_avx(vmax0, v0);
+        vmax1 = simd_max_epu64_avx(vmax1, v1);
+    }
+
+    /* Combine the two accumulators. */
+    __m128i vmax = simd_max_epu64_avx(vmax0, vmax1);
+
+    /* Process one additional 128-bit vector if available. */
+    if (len - i >= 2u) {
+        __m128i v = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        vmax = simd_max_epu64_avx(vmax, v);
+        i += 2u;
+    }
+
+    /* Horizontal unsigned maximum reduction. */
+    vmax = simd_max_epu64_avx(
+        vmax, _mm_srli_si128(vmax, 8));
+
+    uint64_t vec_max;
+    _mm_storel_epi64((__m128i*)&vec_max, vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == UINT64_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT64_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX_UINT64_INL */

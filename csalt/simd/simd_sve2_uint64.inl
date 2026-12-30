@@ -111,6 +111,44 @@ static inline error_code_t simd_min_uint64(const uint64_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint64(const uint64_t* data,
+                                          size_t len,
+                                          uint64_t* out) {
+    size_t i = 0u;
+    uint64_t max_val = *out;
+
+    if (max_val == UINT64_MAX) return NO_ERROR;
+
+    const size_t vl = svcntd();
+    svuint64_t vmax = svdup_n_u64(0u);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b64(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svuint64_t v = svld1_u64(pg, data + i);
+
+        vmax = svmax_u64_m(pg, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal unsigned maximum reduction. */
+    uint64_t vec_max = svmaxv_u64(svptrue_b64(), vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE2_UINT64_INL */

@@ -304,6 +304,19 @@ error_code_t min_uint64_tensor(const uint64_tensor_t* t, uint64_t* value) {
     *value = UINT64_MAX;
     return simd_min_uint64((const uint64_t*)t->base->data, t->base->len, value);
 }
+// --------------------------------------------------------------------------------
+
+error_code_t max_uint64_tensor(const uint64_tensor_t* t, uint64_t* value) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)            return NULL_POINTER;
+    if (t->base->data == NULL)      return EMPTY;
+    if (t->base->len == 0u)         return EMPTY;
+
+    *value = 0u;
+    return simd_max_uint64((const uint64_t*)t->base->data,
+                          t->base->len,
+                          value);
+}
 // ================================================================================
 // ================================================================================
 // eof

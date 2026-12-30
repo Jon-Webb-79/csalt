@@ -1,4 +1,4 @@
-1. max (uint64, int64, float, double, ldouble)
+1. max (int64, float, double, ldouble)
 2. sum
 3. cumulative_sum
 4. avg
