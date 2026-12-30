@@ -179,6 +179,48 @@ static inline error_code_t simd_min_uint32(const uint32_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint32(const uint32_t* data,
+                                          size_t len,
+                                          uint32_t* out) {
+    size_t i = 0u;
+    uint32_t max_val = *out;
+
+    if (max_val == UINT32_MAX) return NO_ERROR;
+
+    __m512i vmax = _mm512_setzero_si512();
+
+    /* Process 16 elements per iteration. */
+    for (; len - i >= 16u; i += 16u) {
+        __m512i v = _mm512_loadu_si512(
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epu32(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask16 mask = (__mmask16)(
+            (UINT32_C(1) << remaining) - UINT32_C(1));
+
+        __m512i v = _mm512_maskz_loadu_epi32(
+            mask,
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epu32(vmax, v);
+    }
+
+    /* Horizontal unsigned maximum reduction. */
+    uint32_t vec_max = _mm512_reduce_max_epu32(vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_UINT32_INL */

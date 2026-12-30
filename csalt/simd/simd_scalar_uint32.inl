@@ -60,6 +60,29 @@ static inline error_code_t simd_min_uint32(const uint32_t* data,
     *out = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_uint32(const uint32_t* data,
+                                          size_t len,
+                                          uint32_t* out) {
+    uint32_t max_val = *out;
+
+    if (max_val == UINT32_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == UINT32_MAX) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_UINT32_INL */
