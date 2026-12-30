@@ -151,3 +151,71 @@ static inline bool simd_is_all_zero_int16(const int16_t* data, size_t count) {
 
     return true;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_int16(const int16_t* data,
+                                         size_t len,
+                                         int16_t* out) {
+    size_t i = 0u;
+    int16_t max_val = *out;
+
+    if (max_val == INT16_MAX) return NO_ERROR;
+
+    const __m512i min_vec = _mm512_set1_epi16(INT16_MIN);
+    __m512i vmax = min_vec;
+
+    /* Process 32 elements per iteration. */
+    for (; len - i >= 32u; i += 32u) {
+        __m512i v = _mm512_loadu_si512(
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epi16(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask32 mask = (__mmask32)(
+            (UINT32_C(1) << remaining) - UINT32_C(1));
+
+        /* Inactive lanes must contain INT16_MIN, not zero. */
+        __m512i v = _mm512_mask_loadu_epi16(
+            min_vec,
+            mask,
+            (const void*)(data + i));
+
+        vmax = _mm512_max_epi16(vmax, v);
+    }
+
+    /* Extract the four 128-bit lanes. */
+    __m128i v0 = _mm512_castsi512_si128(vmax);
+    __m128i v1 = _mm512_extracti32x4_epi32(vmax, 1);
+    __m128i v2 = _mm512_extracti32x4_epi32(vmax, 2);
+    __m128i v3 = _mm512_extracti32x4_epi32(vmax, 3);
+
+    /* Fold the four lanes into one 128-bit vector. */
+    __m128i max01 = _mm_max_epi16(v0, v1);
+    __m128i max23 = _mm_max_epi16(v2, v3);
+    __m128i max128 = _mm_max_epi16(max01, max23);
+
+    /* Horizontal signed maximum reduction. */
+    max128 = _mm_max_epi16(
+        max128, _mm_srli_si128(max128, 8));
+
+    max128 = _mm_max_epi16(
+        max128, _mm_srli_si128(max128, 4));
+
+    max128 = _mm_max_epi16(
+        max128, _mm_srli_si128(max128, 2));
+
+    /* Extract and interpret the lowest signed 16-bit lane. */
+    int lane = _mm_extract_epi16(max128, 0);
+    int16_t vec_max = (int16_t)(
+        lane > INT16_MAX ? lane - 65536 : lane);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}

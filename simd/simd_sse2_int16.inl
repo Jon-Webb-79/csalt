@@ -155,3 +155,52 @@ static inline bool simd_is_all_zero_int16(const int16_t* data, size_t count) {
 
     return true;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_int16(const int16_t* data,
+                                         size_t len,
+                                         int16_t* out) {
+    size_t i = 0u;
+    int16_t max_val = *out;
+
+    if (max_val == INT16_MAX) return NO_ERROR;
+
+    __m128i vmax = _mm_set1_epi16(INT16_MIN);
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        __m128i v = _mm_loadu_si128(
+            (const __m128i*)(data + i));
+
+        vmax = _mm_max_epi16(vmax, v);
+    }
+
+    /* Horizontal signed maximum reduction. */
+    vmax = _mm_max_epi16(vmax, _mm_srli_si128(vmax, 8));
+    vmax = _mm_max_epi16(vmax, _mm_srli_si128(vmax, 4));
+    vmax = _mm_max_epi16(vmax, _mm_srli_si128(vmax, 2));
+
+    /* Extract and interpret the lowest signed 16-bit lane. */
+    int lane = _mm_extract_epi16(vmax, 0);
+    int16_t vec_max = (int16_t)(
+        lane > INT16_MAX ? lane - 65536 : lane);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == INT16_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT16_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}

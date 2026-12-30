@@ -101,3 +101,26 @@ static inline bool simd_is_all_zero_int16(const int16_t* data, size_t count) {
     }
     return true;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_max_int16(const int16_t* data,
+                                         size_t len,
+                                         int16_t* out) {
+    int16_t max_val = *out;
+
+    if (max_val == INT16_MAX) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT16_MAX) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}

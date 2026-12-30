@@ -53,6 +53,62 @@ static inline error_code_t simd_min_int16(const int16_t* data,
     return NO_ERROR;
 }
 
+static inline error_code_t simd_max_int16(const int16_t* data,
+                                         size_t len,
+                                         int16_t* out) {
+    size_t i = 0u;
+    int16_t max_val = *out;
+
+    if (max_val == INT16_MAX) return NO_ERROR;
+
+    int16x8_t vmax = vdupq_n_s16(INT16_MIN);
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        int16x8_t v = vld1q_s16(data + i);
+
+        vmax = vmaxq_s16(vmax, v);
+    }
+
+    /* Horizontal signed maximum reduction. */
+#if defined(__aarch64__)
+
+    int16_t vec_max = vmaxvq_s16(vmax);
+
+#else
+
+    int16x4_t lo = vget_low_s16(vmax);
+    int16x4_t hi = vget_high_s16(vmax);
+
+    int16x4_t max4 = vmax_s16(lo, hi);
+
+    max4 = vpmax_s16(max4, max4);
+    max4 = vpmax_s16(max4, max4);
+
+    int16_t vec_max = vget_lane_s16(max4, 0);
+
+#endif
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    if (max_val == INT16_MAX) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        if (data[i] > max_val) {
+            max_val = data[i];
+
+            if (max_val == INT16_MAX) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
+
 #endif /* SIMD_NEON_MIN_INT16_INL */
 // ================================================================================
 // ================================================================================

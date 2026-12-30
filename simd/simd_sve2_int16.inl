@@ -136,3 +136,41 @@ static inline bool simd_is_all_zero_int16(const int16_t* data, size_t count) {
 
     return true;
 }
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_int16(const int16_t* data,
+                                         size_t len,
+                                         int16_t* out) {
+    size_t i = 0u;
+    int16_t max_val = *out;
+
+    if (max_val == INT16_MAX) return NO_ERROR;
+
+    const size_t vl = svcnth();
+    svint16_t vmax = svdup_n_s16(INT16_MIN);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b16(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svint16_t v = svld1_s16(pg, data + i);
+
+        vmax = svmax_s16_m(pg, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal signed maximum reduction. */
+    int16_t vec_max = svmaxv_s16(svptrue_b16(), vmax);
+
+    if (vec_max > max_val) max_val = vec_max;
+
+    *out = max_val;
+    return NO_ERROR;
+}

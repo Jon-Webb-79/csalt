@@ -17373,6 +17373,696 @@ static void test_min_int16_tensor_descending_ramp(void** state) {
  
     return_int16_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — null/guard
+// ================================================================================
+// ================================================================================
+
+/** NULL tensor must return NULL_POINTER. */
+static void test_max_int16_tensor_null_tensor(void** state) {
+    (void)state;
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(NULL, &val), NULL_POINTER);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NULL value pointer must return NULL_POINTER. */
+static void test_max_int16_tensor_null_value(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array_filled(3u, 1000);
+    assert_non_null(arr);
+    assert_int_equal(max_int16_tensor(arr, NULL), NULL_POINTER);
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Empty array (len == 0) must return EMPTY. */
+static void test_max_int16_tensor_empty(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(4u, false);
+    assert_non_null(arr);
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), EMPTY);
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — single element
+// ================================================================================
+// ================================================================================
+
+/** Single-element array must return that element. */
+static void test_max_int16_tensor_single_element(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(2u, false);
+    assert_non_null(arr);
+    push_back_int16_array(arr, -4200);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -4200);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single-element array containing INT16_MAX must return INT16_MAX. */
+static void test_max_int16_tensor_single_max(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(2u, false);
+    assert_non_null(arr);
+    push_back_int16_array(arr, INT16_MAX);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MAX);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — maximum at various positions
+// ================================================================================
+// ================================================================================
+
+/** Maximum at the front of the array. */
+static void test_max_int16_tensor_max_at_front(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int16_array(arr, 25000);
+    push_back_int16_array(arr, -10000);
+    push_back_int16_array(arr, 2000);
+    push_back_int16_array(arr, -30000);
+    push_back_int16_array(arr, 4000);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 25000);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum at the back of the array. */
+static void test_max_int16_tensor_max_at_back(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int16_array(arr, -4000);
+    push_back_int16_array(arr, 3000);
+    push_back_int16_array(arr, -20000);
+    push_back_int16_array(arr, 10000);
+    push_back_int16_array(arr, 25000);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 25000);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum in the middle of the array. */
+static void test_max_int16_tensor_max_at_middle(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int16_array(arr, -5000);
+    push_back_int16_array(arr, 4000);
+    push_back_int16_array(arr, 25000);
+    push_back_int16_array(arr, -30000);
+    push_back_int16_array(arr, 20000);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 25000);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — all identical
+// ================================================================================
+// ================================================================================
+
+/** All elements identical must return that value. */
+static void test_max_int16_tensor_all_identical(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 6u; i++) {
+        push_back_int16_array(arr, -7700);
+    }
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -7700);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — boundary values
+// ================================================================================
+// ================================================================================
+
+/** All INT16_MAX must return INT16_MAX. */
+static void test_max_int16_tensor_all_max(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_int16_array(arr, INT16_MAX);
+    }
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MAX);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All INT16_MIN must return INT16_MIN. */
+static void test_max_int16_tensor_all_min(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_int16_array(arr, INT16_MIN);
+    }
+
+    int16_t val = 99;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MIN);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — early-exit (INT16_MAX) at various positions
+// ================================================================================
+// ================================================================================
+
+/** INT16_MAX at the front of the array. */
+static void test_max_int16_tensor_32767_at_front(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int16_array(arr, INT16_MAX);
+    push_back_int16_array(arr, -5000);
+    push_back_int16_array(arr, 10000);
+    push_back_int16_array(arr, -10000);
+
+    int16_t val = 99;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MAX);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** INT16_MAX in the middle of the array. */
+static void test_max_int16_tensor_32767_at_middle(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int16_array(arr, -10000);
+    push_back_int16_array(arr, 10000);
+    push_back_int16_array(arr, INT16_MAX);
+    push_back_int16_array(arr, -5000);
+    push_back_int16_array(arr, 2500);
+
+    int16_t val = 99;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MAX);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** INT16_MAX at the back of the array. */
+static void test_max_int16_tensor_32767_at_back(void** state) {
+    (void)state;
+    int16_tensor_t* arr = _make_int16_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_int16_array(arr, -10000);
+    push_back_int16_array(arr, 10000);
+    push_back_int16_array(arr, -5000);
+    push_back_int16_array(arr, 2500);
+    push_back_int16_array(arr, INT16_MAX);
+
+    int16_t val = 99;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MAX);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — large buffers (SIMD main-loop)
+// ================================================================================
+// ================================================================================
+
+/**
+ * 1024 elements: exercises the full SIMD main-loop.
+ * Maximum (value 32766) placed near the end.
+ */
+static void test_max_int16_tensor_large_max_near_end(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    /* Overwrite element near end with maximum. */
+    set_int16_tensor_index(arr, 1020u, 32766);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 32766);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 identical negative elements: verifies that the SIMD
+ * horizontal reduction does not introduce zero into the result.
+ */
+static void test_max_int16_tensor_large_all_identical(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_int16_array(arr, -16000);
+    }
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -16000);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 elements with INT16_MAX at front: verifies the result
+ * when INT16_MAX is present in the first SIMD vector.
+ */
+static void test_max_int16_tensor_large_32767_at_front(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    set_int16_tensor_index(arr, 0u, INT16_MAX);
+
+    int16_t val = 99;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, INT16_MAX);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — SIMD-width boundary lengths
+// ================================================================================
+// ================================================================================
+
+/**
+ * Exactly 8 elements — one full SSE2/NEON vector,
+ * no scalar tail.
+ */
+static void test_max_int16_tensor_len_8(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(12u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_int16_array(arr, (int16_t)(-10000 + (int)i));
+    }
+
+    /* Place maximum in the last lane to test reduction. */
+    set_int16_tensor_index(arr, 7u, -800);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -800);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 9 elements — one full SSE2/NEON vector + 1 tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_int16_tensor_len_9_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(12u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    set_int16_tensor_index(arr, 8u, -800);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -800);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 16 elements — one full AVX2 vector or two
+ * SSE2/NEON vectors, no scalar tail.
+ */
+static void test_max_int16_tensor_len_16(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(20u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 16u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    set_int16_tensor_index(arr, 15u, -600);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -600);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 17 elements — one full AVX2 vector + 1 tail
+ * element. Maximum placed in the tail.
+ */
+static void test_max_int16_tensor_len_17_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(20u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 17u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    set_int16_tensor_index(arr, 16u, -600);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -600);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Exactly 32 elements — one full AVX512 vector,
+ * two AVX2 vectors, or four SSE2/NEON vectors.
+ */
+static void test_max_int16_tensor_len_32(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(40u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 32u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    set_int16_tensor_index(arr, 31u, -700);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -700);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 33 elements — one full AVX512 vector + 1 tail
+ * element. Maximum placed in the tail.
+ *
+ * Also verifies that inactive AVX512 masked lanes do not
+ * introduce zero into the signed maximum reduction.
+ */
+static void test_max_int16_tensor_len_33_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(40u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 33u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    set_int16_tensor_index(arr, 32u, -700);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -700);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — TENSOR_STRUCT (N-D) mode
+// ================================================================================
+// ================================================================================
+
+/**
+ * 4x4 matrix (TENSOR_STRUCT mode). Max must scan all
+ * 16 elements regardless of their logical arrangement.
+ */
+static void test_max_int16_tensor_nd_4x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 4u, 4u };
+    int16_tensor_expect_t r = init_int16_tensor(2u, shape, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* mat = r.u.value;
+
+    /* Fill with ascending values [-10000 .. -9985]. */
+    for (size_t i = 0u; i < 16u; i++) {
+        set_int16_tensor_index(mat, i, (int16_t)(-10000 + (int)i));
+    }
+
+    /* Place maximum at (2, 3) = flat index 11. */
+    size_t idx[] = { 2u, 3u };
+    set_int16_tensor_nd_index(mat, idx, -800);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(mat, &val), NO_ERROR);
+    assert_int_equal(val, -800);
+
+    return_int16_tensor(mat);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3-D tensor (2x3x4 = 24 elements, TENSOR_STRUCT mode).
+ * Maximum placed deep inside the third dimension.
+ */
+static void test_max_int16_tensor_nd_2x3x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 2u, 3u, 4u };
+    int16_tensor_expect_t r = init_int16_tensor(3u, shape, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* t = r.u.value;
+
+    /* Fill with -10000 everywhere. */
+    for (size_t i = 0u; i < 24u; i++) {
+        set_int16_tensor_index(t, i, -10000);
+    }
+
+    /* Place maximum at (1, 2, 1) = flat index 21. */
+    size_t idx[] = { 1u, 2u, 1u };
+    set_int16_tensor_nd_index(t, idx, -1400);
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(t, &val), NO_ERROR);
+    assert_int_equal(val, -1400);
+
+    return_int16_tensor(t);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — ascending ramp (monotonically increasing)
+// ================================================================================
+// ================================================================================
+
+/**
+ * Ascending ramp: maximum is always the last element.
+ * Verifies the full scan across both negative and positive
+ * signed integer values.
+ */
+static void test_max_int16_tensor_ascending_ramp(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(260u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    /* -32768, -32512, ... , 30720, 30976 — 250 elements. */
+    for (size_t i = 0u; i < 250u; i++) {
+        push_back_int16_array(
+            arr, (int16_t)(INT16_MIN + (int)i * 256));
+    }
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 30976);
+
+    return_int16_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_int16_tensor — signed integer comparisons
+// ================================================================================
+// ================================================================================
+
+/**
+ * Array containing exclusively negative values.
+ * Verifies signed accumulator initialization, horizontal
+ * reduction, and tail handling.
+ */
+static void test_max_int16_tensor_all_negative(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_int16_array(arr, -10000);
+    }
+
+    /* Place maximum in the SIMD main-loop region. */
+    set_int16_tensor_index(arr, 512u, -1);
+
+    int16_t val = INT16_MAX;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, -1);
+
+    return_int16_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Array containing both negative and positive values.
+ * Verifies that SIMD comparisons use signed rather than
+ * unsigned 16-bit integer ordering.
+ */
+static void test_max_int16_tensor_mixed_sign(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    int16_tensor_expect_t r = init_int16_array(128u, false, alloc);
+    assert_true(r.has_value);
+    int16_tensor_t* arr = r.u.value;
+
+    const int16_t values[] = {
+        INT16_MIN,
+        -25000,
+        -16384,
+        -1,
+        0,
+        1,
+        16384,
+        32766
+    };
+
+    /* Repeat the pattern to populate 128 elements. */
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_int16_array(arr, values[i % 8u]);
+    }
+
+    int16_t val = 0;
+    assert_int_equal(max_int16_tensor(arr, &val), NO_ERROR);
+    assert_int_equal(val, 32766);
+
+    return_int16_tensor(arr);
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -17616,6 +18306,56 @@ const struct CMUnitTest test_int16_tensor[] = {
     /* min_int16_tensor — TENSOR_STRUCT (N-D) mode */
     cmocka_unit_test(test_min_int16_tensor_nd_4x4),
     cmocka_unit_test(test_min_int16_tensor_nd_2x3x4),
+
+    /* max_int16_tensor — null/guard */
+    cmocka_unit_test(test_max_int16_tensor_null_tensor),
+    cmocka_unit_test(test_max_int16_tensor_null_value),
+    cmocka_unit_test(test_max_int16_tensor_empty),
+
+    /* max_int16_tensor — single element */
+    cmocka_unit_test(test_max_int16_tensor_single_element),
+    cmocka_unit_test(test_max_int16_tensor_single_max),
+
+    /* max_int16_tensor — max at various positions */
+    cmocka_unit_test(test_max_int16_tensor_max_at_front),
+    cmocka_unit_test(test_max_int16_tensor_max_at_back),
+    cmocka_unit_test(test_max_int16_tensor_max_at_middle),
+
+    /* max_int16_tensor — all identical */
+    cmocka_unit_test(test_max_int16_tensor_all_identical),
+
+    /* max_int16_tensor — boundary values */
+    cmocka_unit_test(test_max_int16_tensor_all_max),
+    cmocka_unit_test(test_max_int16_tensor_all_min),
+
+    /* max_int16_tensor — early-exit at various positions */
+    cmocka_unit_test(test_max_int16_tensor_32767_at_front),
+    cmocka_unit_test(test_max_int16_tensor_32767_at_middle),
+    cmocka_unit_test(test_max_int16_tensor_32767_at_back),
+
+    /* max_int16_tensor — large buffers (SIMD main-loop) */
+    cmocka_unit_test(test_max_int16_tensor_large_max_near_end),
+    cmocka_unit_test(test_max_int16_tensor_large_all_identical),
+    cmocka_unit_test(test_max_int16_tensor_large_32767_at_front),
+
+    /* max_int16_tensor — SIMD-width boundary lengths */
+    cmocka_unit_test(test_max_int16_tensor_len_8),
+    cmocka_unit_test(test_max_int16_tensor_len_9_max_in_tail),
+    cmocka_unit_test(test_max_int16_tensor_len_16),
+    cmocka_unit_test(test_max_int16_tensor_len_17_max_in_tail),
+    cmocka_unit_test(test_max_int16_tensor_len_32),
+    cmocka_unit_test(test_max_int16_tensor_len_33_max_in_tail),
+
+    /* max_int16_tensor — TENSOR_STRUCT (N-D) mode */
+    cmocka_unit_test(test_max_int16_tensor_nd_4x4),
+    cmocka_unit_test(test_max_int16_tensor_nd_2x3x4),
+
+    /* max_int16_tensor — ascending ramp */
+    cmocka_unit_test(test_max_int16_tensor_ascending_ramp),
+
+    /* max_int16_tensor — signed integer comparisons */
+    cmocka_unit_test(test_max_int16_tensor_all_negative),
+    cmocka_unit_test(test_max_int16_tensor_mixed_sign),
 };
 
 const size_t test_int16_tensor_count = sizeof(test_int16_tensor) /
