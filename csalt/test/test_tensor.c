@@ -30657,6 +30657,1415 @@ static void test_max_uint64_tensor_upper_bits_precedence(void** state) {
 
     return_uint64_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+static error_code_t _reference_sum_uint64(
+    const uint64_t* data,
+    size_t len,
+    uint64_t* value
+) {
+    uint64_t sum = 0u;
+
+    for (size_t i = 0u; i < len; ++i) {
+        if (data[i] > UINT64_MAX - sum) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        sum += data[i];
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static void _check_sum_uint64_tensor(
+    const uint64_t* data,
+    size_t len,
+    error_code_t expected_err,
+    uint64_t expected_value
+) {
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_uint64_array(arr, data[i]);
+    }
+
+    const uint64_t sentinel = UINT64_C(0x123456789ABCDEF0);
+    uint64_t value = sentinel;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, expected_err);
+
+    if (expected_err == NO_ERROR) {
+        assert_int_equal(value, expected_value);
+    } else {
+        assert_int_equal(value, sentinel);
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_null_tensor(void** state) {
+    (void)state;
+
+    uint64_t value = UINT64_C(123);
+
+    assert_int_equal(
+        sum_uint64_tensor(NULL, &value),
+        NULL_POINTER
+    );
+
+    assert_int_equal(value, UINT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_null_value(void** state) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(4u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(10));
+
+    error_code_t err = sum_uint64_tensor(arr, NULL);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NULL_POINTER);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_null_base(void** state) {
+    (void)state;
+
+    uint64_tensor_t arr = {0};
+    uint64_t value = UINT64_C(123);
+
+    assert_int_equal(
+        sum_uint64_tensor(&arr, &value),
+        NULL_POINTER
+    );
+
+    assert_int_equal(value, UINT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_null_data(void** state) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(4u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(10));
+
+    void* original_data = arr->base->data;
+    arr->base->data = NULL;
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    arr->base->data = original_data;
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_int_equal(value, UINT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_empty(void** state) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_int_equal(value, UINT64_C(123));
+}
+// ================================================================================
+
+static void _check_sum_uint64_pattern(size_t len) {
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    uint64_t expected = 0u;
+
+    for (size_t i = 0u; i < len; ++i) {
+        uint64_t v = (uint64_t)(i % 17u) + UINT64_C(1);
+
+        push_back_uint64_array(arr, v);
+
+        expected += v;
+    }
+
+    uint64_t value = 0u;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, expected);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_single_element(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_C(42)
+    };
+
+    _check_sum_uint64_tensor(data, 1u, NO_ERROR, UINT64_C(42));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_single_zero(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {0u};
+
+    _check_sum_uint64_tensor(data, 1u, NO_ERROR, 0u);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_single_max(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {UINT64_MAX};
+
+    _check_sum_uint64_tensor(data, 1u, NO_ERROR, UINT64_MAX);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_all_zeros(void** state) {
+    (void)state;
+
+    const uint64_t data[129] = {0};
+
+    _check_sum_uint64_tensor(data, 129u, NO_ERROR, 0u);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_all_equal(void** state) {
+    (void)state;
+
+    uint64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = UINT64_C(5);
+    }
+
+    _check_sum_uint64_tensor(data, 129u, NO_ERROR, UINT64_C(645));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_ascending(void** state) {
+    (void)state;
+
+    uint64_t data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (uint64_t)i + UINT64_C(1);
+    }
+
+    _check_sum_uint64_tensor(data, 128u, NO_ERROR, UINT64_C(8256));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_descending(void** state) {
+    (void)state;
+
+    uint64_t data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = UINT64_C(128) - (uint64_t)i;
+    }
+
+    _check_sum_uint64_tensor(data, 128u, NO_ERROR, UINT64_C(8256));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_mixed_values(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        0u, 15u, 0u, 25u,
+        10u, 100u, 50u, 0u,
+        200u, 0u, 75u, 25u,
+        0u, 0u, 500u, 0u,
+        1u
+    };
+
+    _check_sum_uint64_tensor(data, 17u, NO_ERROR, UINT64_C(1001));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_large_values(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_C(10000000000),
+        UINT64_C(20000000000),
+        UINT64_C(30000000000)
+    };
+
+    _check_sum_uint64_tensor(
+        data, 3u, NO_ERROR, UINT64_C(60000000000)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_single_high_bit(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_C(0x8000000000000000)
+    };
+
+    _check_sum_uint64_tensor(
+        data, 1u, NO_ERROR,
+        UINT64_C(0x8000000000000000)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_high_bit_values(void** state) {
+    (void)state;
+
+    uint64_t data[129] = {0};
+
+    data[0] = UINT64_C(0x8000000000000000);
+    data[64] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 129u, NO_ERROR,
+        UINT64_C(0x8000000000000001)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_cross_signed_boundary(void** state) {
+    (void)state;
+
+    uint64_t data[129] = {0};
+
+    data[0] = UINT64_C(0x7FFFFFFFFFFFFFFF);
+    data[64] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 129u, NO_ERROR,
+        UINT64_C(0x8000000000000000)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_cross_signed_boundary_same_lane(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x7FFFFFFFFFFFFFFF);
+    data[96] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NO_ERROR,
+        UINT64_C(0x8000000000000000)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_high_bit_no_overflow(void** state) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x8000000000000000);
+    data[96] = UINT64_C(0x4000000000000000);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NO_ERROR,
+        UINT64_C(0xC000000000000000)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_internal_carry_no_overflow(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x3FFFFFFFFFFFFFFF);
+    data[96] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NO_ERROR,
+        UINT64_C(0x4000000000000000)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_exact_max(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_MAX - UINT64_C(100),
+        UINT64_C(100)
+    };
+
+    _check_sum_uint64_tensor(
+        data, 2u, NO_ERROR, UINT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_max_with_zeros(void** state) {
+    (void)state;
+
+    uint64_t data[129] = {0};
+
+    data[64] = UINT64_MAX;
+
+    _check_sum_uint64_tensor(
+        data, 129u, NO_ERROR, UINT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_exact_max_same_lane(void** state) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_MAX - UINT64_C(100);
+    data[96] = UINT64_C(100);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NO_ERROR, UINT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_exact_max_horizontal(void** state) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x8000000000000000);
+    data[1] = UINT64_C(0x7FFFFFFFFFFFFFFF);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NO_ERROR, UINT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_exact_max_tail(void** state) {
+    (void)state;
+
+    uint64_t data[65] = {0};
+
+    data[0] = UINT64_MAX - UINT64_C(1);
+    data[64] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 65u, NO_ERROR, UINT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_exact_max_all_bits(void** state) {
+    (void)state;
+
+    uint64_t data[64];
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = UINT64_C(1) << i;
+    }
+
+    _check_sum_uint64_tensor(
+        data, 64u, NO_ERROR, UINT64_MAX
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_vector_boundaries(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_uint64_pattern(len);
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_batch_boundaries(void** state) {
+    (void)state;
+
+    const size_t batch_vectors = 256u;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        size_t batch = batch_vectors * lanes;
+
+        _check_sum_uint64_pattern(batch - 1u);
+        _check_sum_uint64_pattern(batch);
+        _check_sum_uint64_pattern(batch + 1u);
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_multiple_batches(void** state) {
+    (void)state;
+
+    _check_sum_uint64_pattern(16384u);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_multiple_batches_with_tail(
+    void** state
+) {
+    (void)state;
+
+    _check_sum_uint64_pattern(16385u);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_large_array(void** state) {
+    (void)state;
+
+    _check_sum_uint64_pattern(100003u);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overflow_by_one(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_MAX,
+        UINT64_C(1)
+    };
+
+    _check_sum_uint64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_two_max(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_MAX,
+        UINT64_MAX
+    };
+
+    _check_sum_uint64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_all_max(void** state) {
+    (void)state;
+
+    uint64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = UINT64_MAX;
+    }
+
+    _check_sum_uint64_tensor(
+        data, 129u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_two_high_bits(void** state) {
+    (void)state;
+
+    const uint64_t data[] = {
+        UINT64_C(0x8000000000000000),
+        UINT64_C(0x8000000000000000)
+    };
+
+    _check_sum_uint64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overflow_same_lane(void** state) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_MAX;
+    data[96] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_same_lane_high_bits(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x8000000000000000);
+    data[96] = UINT64_C(0x8000000000000000);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_same_lane_all_widths(
+    void** state
+) {
+    (void)state;
+
+    /*
+     * Exercise every possible architectural SVE lane
+     * count, including the fixed-width SIMD lane counts.
+     */
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        uint64_t data[128] = {0};
+
+        data[0] = UINT64_MAX;
+        data[lanes] = UINT64_C(1);
+
+        _check_sum_uint64_tensor(
+            data, 128u, NUMERIC_OVERFLOW, 0u
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_each_lane(void** state) {
+    (void)state;
+
+    for (size_t lane = 0u; lane < 32u; ++lane) {
+        uint64_t data[128] = {0};
+
+        data[lane] = UINT64_MAX;
+        data[lane + 96u] = UINT64_C(1);
+
+        _check_sum_uint64_tensor(
+            data, 128u, NUMERIC_OVERFLOW, 0u
+        );
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overflow_flag_persistence(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_MAX;
+    data[32] = UINT64_C(1);
+    data[64] = UINT64_C(10);
+    data[96] = UINT64_C(20);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_multiple_lane_wraparounds(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_MAX;
+    data[32] = UINT64_C(1);
+    data[64] = UINT64_MAX;
+    data[96] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overflow_horizontal(void** state) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_MAX;
+    data[1] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_horizontal_high_bits(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x8000000000000000);
+    data[1] = UINT64_C(0x8000000000000000);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_horizontal_multiple_lanes(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[128] = {0};
+
+    data[0] = UINT64_C(0x4000000000000000);
+    data[1] = UINT64_C(0x4000000000000000);
+    data[2] = UINT64_C(0x4000000000000000);
+    data[3] = UINT64_C(0x4000000000000000);
+
+    _check_sum_uint64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overflow_tail(void** state) {
+    (void)state;
+
+    uint64_t data[65] = {0};
+
+    data[0] = UINT64_MAX;
+    data[64] = UINT64_C(1);
+
+    _check_sum_uint64_tensor(
+        data, 65u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_tail_high_bits(
+    void** state
+) {
+    (void)state;
+
+    uint64_t data[65] = {0};
+
+    data[0] = UINT64_C(0x8000000000000000);
+    data[64] = UINT64_C(0x8000000000000000);
+
+    _check_sum_uint64_tensor(
+        data, 65u, NUMERIC_OVERFLOW, 0u
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_tail_all_widths(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        uint64_t data[33] = {0};
+
+        data[0] = UINT64_MAX;
+        data[lanes] = UINT64_C(1);
+
+        _check_sum_uint64_tensor(
+            data, lanes + 1u, NUMERIC_OVERFLOW, 0u
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_last_element(void** state) {
+    (void)state;
+
+    const size_t len = 16385u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        uint64_t v = 0u;
+
+        if (i == 0u) {
+            v = UINT64_MAX;
+        } else if (i == len - 1u) {
+            v = UINT64_C(1);
+        }
+
+        push_back_uint64_array(arr, v);
+    }
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, UINT64_C(123));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overflow_between_batches(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        uint64_t v = 0u;
+
+        if (i == 0u) {
+            v = UINT64_MAX;
+        } else if (i == 8192u) {
+            v = UINT64_C(1);
+        }
+
+        push_back_uint64_array(arr, v);
+    }
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, UINT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_overflow_between_batches_high_bits(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        uint64_t v = 0u;
+
+        if (i == 0u || i == 8192u) {
+            v = UINT64_C(0x8000000000000000);
+        }
+
+        push_back_uint64_array(arr, v);
+    }
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, UINT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_exact_max_multiple_batches(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16385u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        uint64_t v = 0u;
+
+        if (i == 0u) {
+            v = UINT64_MAX - UINT64_C(100);
+        } else if (i == 8192u) {
+            v = UINT64_C(50);
+        } else if (i == len - 1u) {
+            v = UINT64_C(50);
+        }
+
+        push_back_uint64_array(arr, v);
+    }
+
+    uint64_t value = 0u;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, UINT64_MAX);
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_max_followed_by_zero_batches(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 32769u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_uint64_array(
+            arr,
+            (i == 0u) ? UINT64_MAX : UINT64_C(0)
+        );
+    }
+
+    uint64_t value = 0u;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, UINT64_MAX);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_preserves_input(void** state) {
+    (void)state;
+
+    const size_t len = 129u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    uint64_t expected[129];
+    uint64_t actual[129];
+
+    uint64_t expected_sum = 0u;
+
+    for (size_t i = 0u; i < len; ++i) {
+        expected[i] = (uint64_t)i + UINT64_C(1);
+
+        push_back_uint64_array(arr, expected[i]);
+
+        expected_sum += expected[i];
+    }
+
+    const size_t original_len = arr->base->len;
+
+    uint64_t value = 0u;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    const size_t final_len = arr->base->len;
+
+    bool data_valid =
+        arr->base->data != NULL &&
+        final_len == original_len;
+
+    if (data_valid) {
+        const uint64_t* data =
+            (const uint64_t*)arr->base->data;
+
+        for (size_t i = 0u; i < len; ++i) {
+            actual[i] = data[i];
+        }
+    }
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, expected_sum);
+    assert_int_equal(final_len, original_len);
+    assert_true(data_valid);
+
+    assert_memory_equal(
+        actual,
+        expected,
+        sizeof(expected)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_preserves_input_on_overflow(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 128u;
+
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    uint64_t expected[128] = {0};
+    uint64_t actual[128];
+
+    expected[0] = UINT64_MAX;
+    expected[96] = UINT64_C(1);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_uint64_array(arr, expected[i]);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    const size_t final_len = arr->base->len;
+
+    bool data_valid =
+        arr->base->data != NULL &&
+        final_len == original_len;
+
+    if (data_valid) {
+        const uint64_t* data =
+            (const uint64_t*)arr->base->data;
+
+        for (size_t i = 0u; i < len; ++i) {
+            actual[i] = data[i];
+        }
+    }
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, UINT64_C(123));
+    assert_int_equal(final_len, original_len);
+    assert_true(data_valid);
+
+    assert_memory_equal(
+        actual,
+        expected,
+        sizeof(expected)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_repeated_calls(void** state) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(129u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        push_back_uint64_array(arr, UINT64_C(5));
+    }
+
+    uint64_t value1 = 0u;
+    uint64_t value2 = UINT64_MAX;
+    uint64_t value3 = UINT64_C(123);
+
+    error_code_t err1 = sum_uint64_tensor(arr, &value1);
+    error_code_t err2 = sum_uint64_tensor(arr, &value2);
+    error_code_t err3 = sum_uint64_tensor(arr, &value3);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err1, NO_ERROR);
+    assert_int_equal(err2, NO_ERROR);
+    assert_int_equal(err3, NO_ERROR);
+
+    assert_int_equal(value1, UINT64_C(645));
+    assert_int_equal(value2, UINT64_C(645));
+    assert_int_equal(value3, UINT64_C(645));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_repeated_overflow_calls(
+    void** state
+) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_uint64_array(arr, UINT64_MAX);
+    }
+
+    uint64_t value1 = 0u;
+    uint64_t value2 = UINT64_MAX;
+    uint64_t value3 = UINT64_C(123);
+
+    error_code_t err1 = sum_uint64_tensor(arr, &value1);
+    error_code_t err2 = sum_uint64_tensor(arr, &value2);
+    error_code_t err3 = sum_uint64_tensor(arr, &value3);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_int_equal(err2, NUMERIC_OVERFLOW);
+    assert_int_equal(err3, NUMERIC_OVERFLOW);
+
+    assert_int_equal(value1, 0u);
+    assert_int_equal(value2, UINT64_MAX);
+    assert_int_equal(value3, UINT64_C(123));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_overwrites_output(void** state) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_uint64_array(arr, UINT64_C(10));
+    push_back_uint64_array(arr, UINT64_C(20));
+    push_back_uint64_array(arr, UINT64_C(30));
+
+    uint64_t value = UINT64_MAX;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, UINT64_C(60));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_unused_capacity(void** state) {
+    (void)state;
+
+    const size_t capacity = 256u;
+    const size_t len = 65u;
+
+    uint64_tensor_t* arr = _make_uint64_array(capacity, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < capacity; ++i) {
+        uint64_t v = (i < len)
+            ? UINT64_C(1)
+            : UINT64_MAX;
+
+        push_back_uint64_array(arr, v);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    arr->base->len = len;
+
+    uint64_t value = 0u;
+
+    error_code_t err = sum_uint64_tensor(arr, &value);
+
+    arr->base->len = original_len;
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, UINT64_C(65));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_success_after_overflow(
+    void** state
+) {
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_uint64_array(arr, UINT64_MAX);
+    }
+
+    uint64_t value = UINT64_C(123);
+
+    error_code_t err1 = sum_uint64_tensor(arr, &value);
+
+    uint64_t value_after_error = value;
+
+    uint64_t* data = (uint64_t*)arr->base->data;
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = UINT64_C(1);
+    }
+
+    error_code_t err2 = sum_uint64_tensor(arr, &value);
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_int_equal(value_after_error, UINT64_C(123));
+
+    assert_int_equal(err2, NO_ERROR);
+    assert_int_equal(value, UINT64_C(128));
+}
+// -------------------------------------------------------------------------------- 
+
+static uint64_t _sum_uint64_test_random(uint64_t* seed) {
+    uint64_t x = *seed;
+
+    x ^= x << 13u;
+    x ^= x >> 7u;
+    x ^= x << 17u;
+
+    *seed = x;
+
+    return x;
+}
+// ================================================================================
+
+static void _check_sum_uint64_reference(
+    size_t len,
+    uint64_t mask,
+    uint64_t seed
+) {
+    uint64_tensor_t* arr = _make_uint64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        uint64_t v = _sum_uint64_test_random(&seed) & mask;
+
+        push_back_uint64_array(arr, v);
+    }
+
+    const uint64_t sentinel =
+        UINT64_C(0x123456789ABCDEF0);
+
+    uint64_t expected = sentinel;
+    uint64_t actual = sentinel;
+
+    error_code_t expected_err = _reference_sum_uint64(
+        (const uint64_t*)arr->base->data,
+        arr->base->len,
+        &expected
+    );
+
+    error_code_t actual_err = sum_uint64_tensor(
+        arr,
+        &actual
+    );
+
+    return_uint64_tensor(arr);
+
+    assert_int_equal(actual_err, expected_err);
+    assert_int_equal(actual, expected);
+
+    if (actual_err != NO_ERROR) {
+        assert_int_equal(actual, sentinel);
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_reference_small(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_uint64_reference(
+            len,
+            UINT64_C(0xFFFF),
+            UINT64_C(0x123456789ABCDEF0)
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_large(void** state) {
+    (void)state;
+
+    _check_sum_uint64_reference(
+        100003u,
+        UINT64_C(0xFFFFFFFF),
+        UINT64_C(0xFEDCBA9876543210)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_48_bit(void** state) {
+    (void)state;
+
+    _check_sum_uint64_reference(
+        32769u,
+        UINT64_C(0xFFFFFFFFFFFF),
+        UINT64_C(0x123456789ABCDEF0)
+    );
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_random(void** state) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0xABCDEF0123456789);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        size_t len =
+            (size_t)(_sum_uint64_test_random(&seed) % 4096u)
+            + 1u;
+
+        uint64_t data_seed = _sum_uint64_test_random(&seed);
+
+        if (data_seed == 0u) {
+            data_seed = UINT64_C(1);
+        }
+
+        _check_sum_uint64_reference(
+            len,
+            UINT64_C(0xFFFFFFFF),
+            data_seed
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_full_range(void** state) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0x13579BDF2468ACE0);
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_uint64_reference(
+            len,
+            UINT64_MAX,
+            seed
+        );
+
+        seed = _sum_uint64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_signed_range(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0xFEDCBA9876543210);
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_uint64_reference(
+            len,
+            UINT64_C(0x7FFFFFFFFFFFFFFF),
+            seed
+        );
+
+        seed = _sum_uint64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_large_full_range(
+    void** state
+) {
+    (void)state;
+
+    _check_sum_uint64_reference(
+        16385u,
+        UINT64_MAX,
+        UINT64_C(0xABCDEF0123456789)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_uint64_tensor_reference_exact_max_random(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0x123456789ABCDEF0);
+
+    for (size_t iteration = 0u; iteration < 100u; ++iteration) {
+        uint64_t data[129];
+
+        uint64_t remaining = UINT64_MAX;
+
+        for (size_t i = 0u; i < 128u; ++i) {
+            uint64_t v =
+                _sum_uint64_test_random(&seed) &
+                UINT64_C(0x00FFFFFFFFFFFFFF);
+
+            if (v > remaining) {
+                v = remaining;
+            }
+
+            data[i] = v;
+
+            remaining -= v;
+        }
+
+        data[128] = remaining;
+
+        _check_sum_uint64_tensor(
+            data, 129u, NO_ERROR, UINT64_MAX
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_uint64_tensor_reference_overflow_by_one_random(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0xFEDCBA9876543210);
+
+    for (size_t iteration = 0u; iteration < 100u; ++iteration) {
+        uint64_t data[130];
+
+        uint64_t remaining = UINT64_MAX;
+
+        for (size_t i = 0u; i < 128u; ++i) {
+            uint64_t v =
+                _sum_uint64_test_random(&seed) &
+                UINT64_C(0x00FFFFFFFFFFFFFF);
+
+            if (v > remaining) {
+                v = remaining;
+            }
+
+            data[i] = v;
+
+            remaining -= v;
+        }
+
+        data[128] = remaining;
+        data[129] = UINT64_C(1);
+
+        _check_sum_uint64_tensor(
+            data, 130u, NUMERIC_OVERFLOW, 0u
+        );
+    }
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -30952,6 +32361,104 @@ const struct CMUnitTest test_uint64_tensor[] = {
     /* max_uint64_tensor — 32-bit portion comparisons */
     cmocka_unit_test(test_max_uint64_tensor_equal_upper_bits),
     cmocka_unit_test(test_max_uint64_tensor_upper_bits_precedence),
+
+    /* sum_uint64_tensor: Input validation */
+    cmocka_unit_test(test_sum_uint64_tensor_null_tensor),
+    cmocka_unit_test(test_sum_uint64_tensor_null_value),
+    cmocka_unit_test(test_sum_uint64_tensor_null_base),
+    cmocka_unit_test(test_sum_uint64_tensor_null_data),
+    cmocka_unit_test(test_sum_uint64_tensor_empty),
+
+    /* sum_uint64_tensor: Basic arithmetic correctness */
+    cmocka_unit_test(test_sum_uint64_tensor_single_element),
+    cmocka_unit_test(test_sum_uint64_tensor_single_zero),
+    cmocka_unit_test(test_sum_uint64_tensor_single_max),
+    cmocka_unit_test(test_sum_uint64_tensor_all_zeros),
+    cmocka_unit_test(test_sum_uint64_tensor_all_equal),
+    cmocka_unit_test(test_sum_uint64_tensor_ascending),
+    cmocka_unit_test(test_sum_uint64_tensor_descending),
+    cmocka_unit_test(test_sum_uint64_tensor_mixed_values),
+    cmocka_unit_test(test_sum_uint64_tensor_large_values),
+
+    /* sum_uint64_tensor: High-bit and unsigned comparisons */
+    cmocka_unit_test(test_sum_uint64_tensor_single_high_bit),
+    cmocka_unit_test(test_sum_uint64_tensor_high_bit_values),
+    cmocka_unit_test(test_sum_uint64_tensor_cross_signed_boundary),
+    cmocka_unit_test(test_sum_uint64_tensor_cross_signed_boundary_same_lane),
+    cmocka_unit_test(test_sum_uint64_tensor_high_bit_no_overflow),
+    cmocka_unit_test(test_sum_uint64_tensor_internal_carry_no_overflow),
+
+    /* sum_uint64_tensor: Exact numerical boundaries */
+    cmocka_unit_test(test_sum_uint64_tensor_exact_max),
+    cmocka_unit_test(test_sum_uint64_tensor_max_with_zeros),
+    cmocka_unit_test(test_sum_uint64_tensor_exact_max_same_lane),
+    cmocka_unit_test(test_sum_uint64_tensor_exact_max_horizontal),
+    cmocka_unit_test(test_sum_uint64_tensor_exact_max_tail),
+    cmocka_unit_test(test_sum_uint64_tensor_exact_max_all_bits),
+
+    /* sum_uint64_tensor: SIMD vector boundaries */
+    cmocka_unit_test(test_sum_uint64_tensor_vector_boundaries),
+
+    /* sum_uint64_tensor: SIMD batch boundaries */
+    cmocka_unit_test(test_sum_uint64_tensor_batch_boundaries),
+    cmocka_unit_test(test_sum_uint64_tensor_multiple_batches),
+    cmocka_unit_test(test_sum_uint64_tensor_multiple_batches_with_tail),
+    cmocka_unit_test(test_sum_uint64_tensor_large_array),
+
+    /* sum_uint64_tensor: Basic numerical overflow */
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_by_one),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_two_max),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_all_max),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_two_high_bits),
+
+    /* sum_uint64_tensor: SIMD lane overflow */
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_same_lane),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_same_lane_high_bits),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_same_lane_all_widths),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_each_lane),
+
+    /* sum_uint64_tensor: Persistent overflow flags */
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_flag_persistence),
+    cmocka_unit_test(test_sum_uint64_tensor_multiple_lane_wraparounds),
+
+    /* sum_uint64_tensor: Horizontal reduction overflow */
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_horizontal),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_horizontal_high_bits),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_horizontal_multiple_lanes),
+
+    /* sum_uint64_tensor: Remainder overflow */
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_tail),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_tail_high_bits),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_tail_all_widths),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_last_element),
+
+    /* sum_uint64_tensor: Batch accumulation overflow */
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_between_batches),
+    cmocka_unit_test(test_sum_uint64_tensor_overflow_between_batches_high_bits),
+    cmocka_unit_test(test_sum_uint64_tensor_exact_max_multiple_batches),
+    cmocka_unit_test(test_sum_uint64_tensor_max_followed_by_zero_batches),
+
+    /* sum_uint64_tensor: Tensor and output integrity */
+    cmocka_unit_test(test_sum_uint64_tensor_preserves_input),
+    cmocka_unit_test(test_sum_uint64_tensor_preserves_input_on_overflow),
+    cmocka_unit_test(test_sum_uint64_tensor_repeated_calls),
+    cmocka_unit_test(test_sum_uint64_tensor_repeated_overflow_calls),
+    cmocka_unit_test(test_sum_uint64_tensor_overwrites_output),
+    cmocka_unit_test(test_sum_uint64_tensor_unused_capacity),
+    cmocka_unit_test(test_sum_uint64_tensor_success_after_overflow),
+
+    /* sum_uint64_tensor: Independent reference comparison */
+    cmocka_unit_test(test_sum_uint64_tensor_reference_small),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_large),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_48_bit),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_random),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_full_range),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_signed_range),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_large_full_range),
+
+    /* sum_uint64_tensor: Randomized numerical boundaries */
+    cmocka_unit_test(test_sum_uint64_tensor_reference_exact_max_random),
+    cmocka_unit_test(test_sum_uint64_tensor_reference_overflow_by_one_random),
 };
 
 const size_t test_uint64_tensor_count = sizeof(test_uint64_tensor) /

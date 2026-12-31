@@ -1208,6 +1208,183 @@ static inline error_code_t get_uint64_tensor_nd_index(const uint64_tensor_t* t,
  * @see min_uint64_tensor
  */
 error_code_t max_uint64_tensor(const uint64_tensor_t* t, uint64_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the sum of all elements in an unsigned 64-bit tensor.
+ *
+ * Computes the arithmetic sum of all elements in the specified tensor.
+ * The operation utilizes SIMD acceleration when supported by the target
+ * architecture, with a scalar implementation provided as a fallback.
+ *
+ * Unlike summation operations involving smaller integer types, unsigned
+ * 64-bit elements cannot be widened into larger native SIMD integer
+ * accumulator lanes. Consequently, the implementation explicitly detects
+ * numerical overflow during SIMD accumulation, horizontal reduction,
+ * accumulation across SIMD batches, and remainder processing.
+ *
+ * Because all elements are unsigned, the mathematical sum is
+ * monotonically non-decreasing. If numerical overflow is detected at
+ * any stage of the summation, the operation may terminate early and
+ * return NUMERIC_OVERFLOW.
+ *
+ * The implementation does not require compiler-specific 128-bit
+ * integer types.
+ *
+ * @param[in] t Pointer to the unsigned 64-bit tensor whose elements
+ *              are to be summed.
+ * @param[out] value Pointer to a uint64_t variable in which the
+ *                   computed sum will be stored upon successful
+ *                   completion.
+ *
+ * @return error_code_t Status code indicating the result of the
+ *         operation.
+ *
+ * @retval NO_ERROR The sum was successfully computed and stored
+ *                  in the variable referenced by value.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval NUMERIC_OVERFLOW The mathematical sum exceeds the maximum
+ *                          representable value of a uint64_t
+ *                          (UINT64_MAX).
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - Numerical overflow is detected during SIMD lane accumulation.
+ *   - Numerical overflow is detected during horizontal reduction
+ *     of the SIMD accumulator lanes.
+ *   - Numerical overflow is detected when combining the results
+ *     of multiple SIMD batches.
+ *   - Numerical overflow is detected during scalar or predicated
+ *     remainder processing.
+ *   - Numerical overflow is detected during scalar accumulation
+ *     when SIMD acceleration is unavailable.
+ *
+ * @note The tensor is not modified by this operation.
+ * @note If an error is returned, the variable referenced by value
+ *       remains unchanged, provided value is a valid pointer.
+ * @note A sum equal to UINT64_MAX is valid and does not constitute
+ *       numerical overflow.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       successfully returns a sum of zero.
+ * @note Numerical overflow is reported rather than returning a
+ *       wrapped or saturated result.
+ * @note Only elements within the logical length of the tensor are
+ *       included in the summation. Unused allocated capacity is ignored.
+ * @note SIMD implementations use unaligned memory loads where
+ *       applicable. Special SIMD memory alignment is not required.
+ * @note SIMD instruction selection is determined at compile time
+ *       based on the supported target architecture.
+ * @note SIMD implementations may defer checking accumulated overflow
+ *       flags until the completion of a vector batch to reduce
+ *       conditional branching within the accumulation loop.
+ * @note This function does not allocate or deallocate dynamic memory.
+ *
+ * @par Time Complexity
+ * O(n) in the worst case, where n is the number of elements in
+ * the tensor. SIMD acceleration allows multiple elements to be
+ * processed simultaneously. The operation may terminate before
+ * processing all elements if numerical overflow is detected.
+ *
+ * @par Space Complexity
+ * O(1), as the amount of auxiliary storage is independent of the
+ * number of elements in the tensor.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include <inttypes.h>
+ * #include "c_uint64.h"
+ *
+ * uint64_tensor_t* t = _make_uint64_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_uint64_array(t, UINT64_C(10000000000));
+ *     push_back_uint64_array(t, UINT64_C(20000000000));
+ *     push_back_uint64_array(t, UINT64_C(30000000000));
+ *
+ *     uint64_t value = 0u;
+ *     error_code_t err = sum_uint64_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %" PRIu64 "\n", value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor sum.\n");
+ *     }
+ *
+ *     return_uint64_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 60000000000
+ * @endcode
+ *
+ * @par Numerical Overflow Example
+ * @code{.c}
+ * uint64_tensor_t* t = _make_uint64_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_uint64_array(t, UINT64_MAX);
+ *     push_back_uint64_array(t, UINT64_C(1));
+ *
+ *     uint64_t value = UINT64_C(123);
+ *     error_code_t err = sum_uint64_tensor(t, &value);
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *         printf("Output remains: %" PRIu64 "\n", value);
+ *     }
+ *
+ *     return_uint64_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Numerical overflow detected.
+ * Output remains: 123
+ * @endcode
+ *
+ * @par Numerical Boundary Behavior
+ * The following examples illustrate the numerical overflow behavior:
+ *
+ * | Tensor Elements                     | Return Code      | Result         |
+ * |-------------------------------------|------------------|----------------|
+ * | 10, 20, 30                          | NO_ERROR         | 60             |
+ * | 0, 0, 0                             | NO_ERROR         | 0              |
+ * | UINT64_MAX                          | NO_ERROR         | UINT64_MAX     |
+ * | UINT64_MAX, 0                       | NO_ERROR         | UINT64_MAX     |
+ * | UINT64_MAX - 1, 1                   | NO_ERROR         | UINT64_MAX     |
+ * | UINT64_MAX, 1                       | NUMERIC_OVERFLOW | Unchanged      |
+ * | UINT64_MAX, UINT64_MAX              | NUMERIC_OVERFLOW | Unchanged      |
+ * | 0x8000000000000000, 1               | NO_ERROR         | 0x8000000000000001 |
+ * | 0x8000000000000000, 0x8000000000000000 | NUMERIC_OVERFLOW | Unchanged    |
+ *
+ * @see min_uint64_tensor
+ * @see max_uint64_tensor
+ * @see sum_uint32_tensor
+ * @see sum_int32_tensor
+ * @see push_back_uint64_array
+ * @see return_uint64_tensor
+ */
+error_code_t sum_uint64_tensor(const uint64_tensor_t* t,
+                               uint64_t* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

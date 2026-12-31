@@ -193,6 +193,112 @@ static inline error_code_t simd_max_uint64(const uint64_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT64_SUM_BATCH_VECTORS 256u
+
+static inline bool _sum_uint64_checked_add(
+    uint64_t* sum,
+    uint64_t value
+) {
+    if (value > UINT64_MAX - *sum) {
+        return false;
+    }
+
+    *sum += value;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_uint64_tail(
+    const uint64_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint64_t* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_uint64_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+#include <immintrin.h>
+
+static inline error_code_t simd_sum_uint64(
+    const uint64_t* data,
+    size_t len,
+    uint64_t* value
+) {
+    const size_t lanes = 8u;
+
+    uint64_t sum = 0u;
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        __m512i acc = _mm512_setzero_si512();
+
+        __mmask8 overflow = 0;
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT64_SUM_BATCH_VECTORS) {
+            vectors = UINT64_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m512i v = _mm512_loadu_si512(
+                (const void*)(data + i)
+            );
+
+            __m512i next = _mm512_add_epi64(acc, v);
+
+            /*
+             * Native unsigned 64-bit comparison.
+             */
+            overflow |= _mm512_cmplt_epu64_mask(
+                next,
+                acc
+            );
+
+            acc = next;
+            i += lanes;
+        }
+
+        if (overflow != 0) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        /*
+         * Perform a checked horizontal reduction.
+         */
+        uint64_t partial[8];
+
+        _mm512_storeu_si512(
+            (void*)partial,
+            acc
+        );
+
+        for (size_t k = 0u; k < lanes; ++k) {
+            if (!_sum_uint64_checked_add(
+                    &sum,
+                    partial[k]
+                )) {
+
+                return NUMERIC_OVERFLOW;
+            }
+        }
+    }
+
+    return _sum_uint64_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_UINT64_INL */

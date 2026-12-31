@@ -83,6 +83,56 @@ static inline error_code_t simd_max_uint64(const uint64_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT64_SUM_BATCH_VECTORS 256u
+
+static inline bool _sum_uint64_checked_add(
+    uint64_t* sum,
+    uint64_t value
+) {
+    if (value > UINT64_MAX - *sum) {
+        return false;
+    }
+
+    *sum += value;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_uint64_tail(
+    const uint64_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint64_t* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_uint64_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint64(
+    const uint64_t* data,
+    size_t len,
+    uint64_t* value
+) {
+    return _sum_uint64_tail(
+        data,
+        0u,
+        len,
+        UINT64_C(0),
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_UINT64_INL */

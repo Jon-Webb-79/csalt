@@ -171,6 +171,142 @@ static inline error_code_t simd_max_uint64(const uint64_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT64_SUM_BATCH_VECTORS 256u
+
+static inline bool _sum_uint64_checked_add(
+    uint64_t* sum,
+    uint64_t value
+) {
+    if (value > UINT64_MAX - *sum) {
+        return false;
+    }
+
+    *sum += value;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_uint64_tail(
+    const uint64_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint64_t* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_uint64_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline uint64x2_t _sum_uint64_carry_neon(
+    uint64x2_t a,
+    uint64x2_t b,
+    uint64x2_t result
+) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+    (void)b;
+
+    return vcltq_u64(result, a);
+
+#else
+
+    uint64x2_t ab_and = vandq_u64(a, b);
+    uint64x2_t ab_or = vorrq_u64(a, b);
+
+    return vorrq_u64(
+        ab_and,
+        vbicq_u64(ab_or, result)
+    );
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint64(
+    const uint64_t* data,
+    size_t len,
+    uint64_t* value
+) {
+    const size_t lanes = 2u;
+
+    uint64_t sum = 0u;
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        uint64x2_t acc = vdupq_n_u64(0);
+        uint64x2_t overflow = vdupq_n_u64(0);
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT64_SUM_BATCH_VECTORS) {
+            vectors = UINT64_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            uint64x2_t v = vld1q_u64(data + i);
+
+            uint64x2_t next = vaddq_u64(acc, v);
+
+            uint64x2_t carry = _sum_uint64_carry_neon(
+                acc,
+                v,
+                next
+            );
+
+            overflow = vorrq_u64(overflow, carry);
+
+            acc = next;
+            i += lanes;
+        }
+
+        /*
+         * Extract the most significant bit of
+         * each overflow lane.
+         */
+        uint64x2_t flags = vshrq_n_u64(
+            overflow,
+            63
+        );
+
+        if (vgetq_lane_u64(flags, 0) != 0u ||
+            vgetq_lane_u64(flags, 1) != 0u) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        /*
+         * Perform a checked horizontal reduction.
+         */
+        if (!_sum_uint64_checked_add(
+                &sum,
+                vgetq_lane_u64(acc, 0)
+            )) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        if (!_sum_uint64_checked_add(
+                &sum,
+                vgetq_lane_u64(acc, 1)
+            )) {
+
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    return _sum_uint64_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_UINT64_INL */

@@ -145,6 +145,167 @@ static inline error_code_t simd_max_uint64(const uint64_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT64_SUM_BATCH_VECTORS 256u
+
+static inline bool _sum_uint64_checked_add(
+    uint64_t* sum,
+    uint64_t value
+) {
+    if (value > UINT64_MAX - *sum) {
+        return false;
+    }
+
+    *sum += value;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_uint64_tail(
+    const uint64_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint64_t* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_uint64_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+#include <arm_sve.h>
+
+static inline error_code_t simd_sum_uint64(
+    const uint64_t* data,
+    size_t len,
+    uint64_t* value
+) {
+    const size_t lanes = svcntd();
+    const svbool_t pg = svptrue_b64();
+
+    uint64_t sum = 0u;
+    size_t i = 0u;
+
+    /*
+     * The maximum architectural SVE vector length
+     * is 2048 bits, or 32 unsigned 64-bit elements.
+     */
+    uint64_t partial[32];
+
+    while (len - i >= lanes) {
+        svuint64_t acc = svdup_n_u64(0);
+
+        svbool_t overflow = svpfalse_b();
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT64_SUM_BATCH_VECTORS) {
+            vectors = UINT64_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            svuint64_t v = svld1_u64(
+                pg,
+                data + i
+            );
+
+            svuint64_t next = svadd_u64_x(
+                pg,
+                acc,
+                v
+            );
+
+            /*
+             * Native unsigned comparison.
+             */
+            svbool_t carry = svcmplt_u64(
+                pg,
+                next,
+                acc
+            );
+
+            overflow = svorr_b_z(
+                pg,
+                overflow,
+                carry
+            );
+
+            acc = next;
+            i += lanes;
+        }
+
+        /*
+         * Check whether any accumulator lane
+         * experienced numerical overflow.
+         */
+        if (svptest_any(pg, overflow)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        /*
+         * Store accumulator lanes for a checked
+         * horizontal reduction.
+         */
+        svst1_u64(pg, partial, acc);
+
+        for (size_t k = 0u; k < lanes; ++k) {
+            if (!_sum_uint64_checked_add(
+                    &sum,
+                    partial[k]
+                )) {
+
+                return NUMERIC_OVERFLOW;
+            }
+        }
+    }
+
+    /*
+     * Process the remaining elements using
+     * a predicated vector load.
+     */
+    if (i < len) {
+        svbool_t tail_pg = svwhilelt_b64(
+            (uint64_t)i,
+            (uint64_t)len
+        );
+
+        svuint64_t tail = svld1_u64(
+            tail_pg,
+            data + i
+        );
+
+        svst1_u64(
+            tail_pg,
+            partial,
+            tail
+        );
+
+        const size_t remaining = len - i;
+
+        for (size_t k = 0u; k < remaining; ++k) {
+            if (!_sum_uint64_checked_add(
+                    &sum,
+                    partial[k]
+                )) {
+
+                return NUMERIC_OVERFLOW;
+            }
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE_UINT64_INL */

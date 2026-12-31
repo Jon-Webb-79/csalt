@@ -162,6 +162,132 @@ static inline error_code_t simd_max_uint64(const uint64_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT64_SUM_BATCH_VECTORS 256u
+
+static inline bool _sum_uint64_checked_add(
+    uint64_t* sum,
+    uint64_t value
+) {
+    if (value > UINT64_MAX - *sum) {
+        return false;
+    }
+
+    *sum += value;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_uint64_tail(
+    const uint64_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint64_t* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_uint64_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+#include <emmintrin.h>
+
+static inline __m128i _sum_uint64_carry_sse2(
+    __m128i a,
+    __m128i b,
+    __m128i result
+) {
+    __m128i ab_and = _mm_and_si128(a, b);
+    __m128i ab_or = _mm_or_si128(a, b);
+
+    return _mm_or_si128(
+        ab_and,
+        _mm_andnot_si128(result, ab_or)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint64(
+    const uint64_t* data,
+    size_t len,
+    uint64_t* value
+) {
+    const size_t lanes = 2u;
+
+    uint64_t sum = 0u;
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        __m128i acc = _mm_setzero_si128();
+        __m128i overflow = _mm_setzero_si128();
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT64_SUM_BATCH_VECTORS) {
+            vectors = UINT64_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m128i v = _mm_loadu_si128(
+                (const __m128i*)(data + i)
+            );
+
+            __m128i next = _mm_add_epi64(acc, v);
+
+            __m128i carry = _sum_uint64_carry_sse2(
+                acc,
+                v,
+                next
+            );
+
+            overflow = _mm_or_si128(overflow, carry);
+
+            acc = next;
+            i += lanes;
+        }
+
+        /*
+         * Check the accumulated carry-out bits.
+         */
+        if (_mm_movemask_pd(
+                _mm_castsi128_pd(overflow)
+            ) != 0) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        /*
+         * Perform a checked horizontal reduction.
+         */
+        uint64_t partial[2];
+
+        _mm_storeu_si128(
+            (__m128i*)partial,
+            acc
+        );
+
+        for (size_t k = 0u; k < lanes; ++k) {
+            if (!_sum_uint64_checked_add(
+                    &sum,
+                    partial[k]
+                )) {
+
+                return NUMERIC_OVERFLOW;
+            }
+        }
+    }
+
+    return _sum_uint64_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SSE41_UINT64_INL */
