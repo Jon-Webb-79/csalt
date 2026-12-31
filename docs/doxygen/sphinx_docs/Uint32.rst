@@ -106,6 +106,8 @@ Utility Operations
 
 .. doxygenfunction:: max_uint32_tensor
 
+.. doxygenfunction:: sum_uint32_tensor
+
 Introspection
 -------------
 

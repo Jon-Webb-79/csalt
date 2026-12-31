@@ -182,6 +182,96 @@ static inline error_code_t simd_max_uint32(const uint32_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT32_SUM_BATCH_VECTORS 256u
+
+static inline error_code_t _sum_uint32_tail(
+    const uint32_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint32_t* out
+) {
+    if (sum > UINT32_MAX) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    for (; i < len; ++i) {
+        sum += (uint64_t)data[i];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *out = (uint32_t)sum;
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint32(
+    const uint32_t* data,
+    size_t len,
+    uint32_t* value
+) {
+    size_t i = 0u;
+    uint64_t sum = 0u;
+
+    const size_t lanes = 4u;
+
+    while (len - i >= lanes) {
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT32_SUM_BATCH_VECTORS) {
+            vectors = UINT32_SUM_BATCH_VECTORS;
+        }
+
+        uint64x2_t acc0 = vdupq_n_u64(0u);
+        uint64x2_t acc1 = vdupq_n_u64(0u);
+
+        size_t j = 0u;
+
+        /* Process two vectors per iteration. */
+        for (; vectors - j >= 2u; j += 2u) {
+            uint32x4_t v0 = vld1q_u32(data + i);
+            uint32x4_t v1 = vld1q_u32(data + i + 4u);
+
+            acc0 = vpadalq_u32(acc0, v0);
+            acc1 = vpadalq_u32(acc1, v1);
+
+            i += 8u;
+        }
+
+        /* Process an odd remaining vector. */
+        if (j < vectors) {
+            uint32x4_t v = vld1q_u32(data + i);
+
+            acc0 = vpadalq_u32(acc0, v);
+
+            i += lanes;
+        }
+
+        uint64x2_t acc = vaddq_u64(acc0, acc1);
+
+#if defined(__aarch64__)
+
+        sum += vaddvq_u64(acc);
+
+#else
+
+        sum += vgetq_lane_u64(acc, 0);
+        sum += vgetq_lane_u64(acc, 1);
+
+#endif
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    return _sum_uint32_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_UINT32_INL */

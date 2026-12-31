@@ -221,6 +221,87 @@ static inline error_code_t simd_max_uint32(const uint32_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT32_SUM_BATCH_VECTORS 256u
+
+static inline error_code_t _sum_uint32_tail(
+    const uint32_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint32_t* out
+) {
+    if (sum > UINT32_MAX) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    for (; i < len; ++i) {
+        sum += (uint64_t)data[i];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *out = (uint32_t)sum;
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint32(
+    const uint32_t* data,
+    size_t len,
+    uint32_t* value
+) {
+    size_t i = 0u;
+    uint64_t sum = 0u;
+
+    const size_t lanes = 16u;
+
+    while (len - i >= lanes) {
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT32_SUM_BATCH_VECTORS) {
+            vectors = UINT32_SUM_BATCH_VECTORS;
+        }
+
+        __m512i acc_lo = _mm512_setzero_si512();
+        __m512i acc_hi = _mm512_setzero_si512();
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m256i lo = _mm256_loadu_si256(
+                (const __m256i*)(data + i)
+            );
+
+            __m256i hi = _mm256_loadu_si256(
+                (const __m256i*)(data + i + 8u)
+            );
+
+            acc_lo = _mm512_add_epi64(
+                acc_lo,
+                _mm512_cvtepu32_epi64(lo)
+            );
+
+            acc_hi = _mm512_add_epi64(
+                acc_hi,
+                _mm512_cvtepu32_epi64(hi)
+            );
+
+            i += lanes;
+        }
+
+        __m512i acc = _mm512_add_epi64(acc_lo, acc_hi);
+
+        sum += (uint64_t)_mm512_reduce_add_epi64(acc);
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    return _sum_uint32_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_UINT32_INL */

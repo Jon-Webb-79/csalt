@@ -207,6 +207,103 @@ static inline error_code_t simd_max_uint32(const uint32_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT32_SUM_BATCH_VECTORS 256u
+
+static inline error_code_t _sum_uint32_tail(
+    const uint32_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint32_t* out
+) {
+    if (sum > UINT32_MAX) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    for (; i < len; ++i) {
+        sum += (uint64_t)data[i];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *out = (uint32_t)sum;
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint32(
+    const uint32_t* data,
+    size_t len,
+    uint32_t* value
+) {
+    size_t i = 0u;
+    uint64_t sum = 0u;
+
+    const size_t lanes = 8u;
+
+    while (len - i >= lanes) {
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT32_SUM_BATCH_VECTORS) {
+            vectors = UINT32_SUM_BATCH_VECTORS;
+        }
+
+        __m256i acc_lo = _mm256_setzero_si256();
+        __m256i acc_hi = _mm256_setzero_si256();
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m128i lo = _mm_loadu_si128(
+                (const __m128i*)(data + i)
+            );
+
+            __m128i hi = _mm_loadu_si128(
+                (const __m128i*)(data + i + 4u)
+            );
+
+            acc_lo = _mm256_add_epi64(
+                acc_lo,
+                _mm256_cvtepu32_epi64(lo)
+            );
+
+            acc_hi = _mm256_add_epi64(
+                acc_hi,
+                _mm256_cvtepu32_epi64(hi)
+            );
+
+            i += lanes;
+        }
+
+        /* Combine the two 256-bit accumulators. */
+        __m256i acc = _mm256_add_epi64(acc_lo, acc_hi);
+
+        /* Reduce from four lanes to two lanes. */
+        __m128i reduced = _mm_add_epi64(
+            _mm256_castsi256_si128(acc),
+            _mm256_extracti128_si256(acc, 1)
+        );
+
+        /* Reduce from two lanes to one lane. */
+        reduced = _mm_add_epi64(
+            reduced,
+            _mm_srli_si128(reduced, 8)
+        );
+
+        uint64_t partial[2];
+        _mm_storeu_si128((__m128i*)partial, reduced);
+
+        sum += partial[0];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    return _sum_uint32_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX2_UINT32_INL */

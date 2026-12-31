@@ -179,6 +179,92 @@ static inline error_code_t simd_max_uint32(const uint32_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT32_SUM_BATCH_VECTORS 256u
+
+static inline error_code_t _sum_uint32_tail(
+    const uint32_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint32_t* out
+) {
+    if (sum > UINT32_MAX) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    for (; i < len; ++i) {
+        sum += (uint64_t)data[i];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *out = (uint32_t)sum;
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint32(
+    const uint32_t* data,
+    size_t len,
+    uint32_t* value
+) {
+    size_t i = 0u;
+    uint64_t sum = 0u;
+
+    const size_t lanes = 4u;
+    const __m128i zero = _mm_setzero_si128();
+
+    while (len - i >= lanes) {
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT32_SUM_BATCH_VECTORS) {
+            vectors = UINT32_SUM_BATCH_VECTORS;
+        }
+
+        __m128i acc_lo = _mm_setzero_si128();
+        __m128i acc_hi = _mm_setzero_si128();
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m128i v = _mm_loadu_si128(
+                (const __m128i*)(data + i)
+            );
+
+            acc_lo = _mm_add_epi64(
+                acc_lo,
+                _mm_unpacklo_epi32(v, zero)
+            );
+
+            acc_hi = _mm_add_epi64(
+                acc_hi,
+                _mm_unpackhi_epi32(v, zero)
+            );
+
+            i += lanes;
+        }
+
+        __m128i acc = _mm_add_epi64(acc_lo, acc_hi);
+
+        acc = _mm_add_epi64(
+            acc,
+            _mm_srli_si128(acc, 8)
+        );
+
+        uint64_t partial[2];
+        _mm_storeu_si128((__m128i*)partial, acc);
+
+        sum += partial[0];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    return _sum_uint32_tail(data, i, len, sum, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SSE3_UINT32_INL */

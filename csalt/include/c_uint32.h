@@ -1208,6 +1208,114 @@ static inline error_code_t get_uint32_tensor_nd_index(const uint32_tensor_t* t,
  * @see min_uint32_tensor
  */
 error_code_t max_uint32_tensor(const uint32_tensor_t* t, uint32_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the sum of all elements in an unsigned 32-bit tensor.
+ *
+ * Computes the arithmetic sum of all elements in the specified tensor.
+ * The operation utilizes SIMD acceleration when supported by the target
+ * architecture, with a scalar implementation provided as a fallback.
+ *
+ * Intermediate calculations are performed using unsigned 64-bit
+ * accumulators to detect arithmetic overflow before converting the
+ * result to an unsigned 32-bit integer. SIMD implementations accumulate
+ * elements in batches to minimize horizontal reductions and overflow
+ * checks while maintaining arithmetic safety.
+ *
+ * @param[in] t Pointer to the unsigned 32-bit tensor whose elements
+ *              are to be summed.
+ * @param[out] value Pointer to a uint32_t variable in which the
+ *                   computed sum will be stored upon successful
+ *                   completion.
+ *
+ * @return error_code_t Status code indicating the result of the
+ *         operation.
+ *
+ * @retval NO_ERROR The sum was successfully computed and stored
+ *                  in the variable referenced by value.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval OVERFLOW The computed sum exceeds UINT32_MAX.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - The arithmetic sum of the tensor elements exceeds the
+ *     maximum representable value of a uint32_t (UINT32_MAX).
+ *
+ * @note The tensor is not modified by this operation.
+ * @note If an error is returned, the variable referenced by value
+ *       remains unchanged, provided value is a valid pointer.
+ * @note A sum equal to UINT32_MAX is valid and does not constitute
+ *       an overflow.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       successfully returns a sum of zero.
+ * @note SIMD instruction selection is determined at compile time
+ *       based on the supported target architecture.
+ * @note This function does not allocate or deallocate dynamic memory.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of elements in the tensor.
+ * SIMD acceleration allows multiple elements to be processed
+ * simultaneously, while batched accumulation reduces the frequency
+ * of horizontal reductions and overflow checks.
+ *
+ * @par Space Complexity
+ * O(1), as the amount of auxiliary storage is independent of the
+ * number of elements in the tensor.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include <inttypes.h>
+ * #include "c_uint32.h"
+ *
+ * uint32_tensor_t* t = _make_uint32_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_uint32_array(t, 10u);
+ *     push_back_uint32_array(t, 20u);
+ *     push_back_uint32_array(t, 30u);
+ *
+ *     uint32_t value = 0u;
+ *     error_code_t err = sum_uint32_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %" PRIu32 "\n", value);
+ *     } else if (err == OVERFLOW) {
+ *         printf("Arithmetic overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor sum.\n");
+ *     }
+ *
+ *     return_uint32_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 60
+ * @endcode
+ *
+ * @see min_uint32_tensor
+ * @see max_uint32_tensor
+ * @see push_back_uint32_array
+ * @see return_uint32_tensor
+ */
+error_code_t sum_uint32_tensor(const uint32_tensor_t* t,
+                               uint32_t* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

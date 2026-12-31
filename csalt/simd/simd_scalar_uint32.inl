@@ -83,6 +83,41 @@ static inline error_code_t simd_max_uint32(const uint32_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT32_SUM_BATCH_VECTORS 256u
+
+static inline error_code_t _sum_uint32_tail(
+    const uint32_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint32_t* out
+) {
+    if (sum > UINT32_MAX) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    for (; i < len; ++i) {
+        sum += (uint64_t)data[i];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *out = (uint32_t)sum;
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint32(
+    const uint32_t* data,
+    size_t len,
+    uint32_t* value
+) {
+    return _sum_uint32_tail(data, 0u, len, 0u, value);
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_UINT32_INL */

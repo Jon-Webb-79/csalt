@@ -145,6 +145,108 @@ static inline error_code_t simd_max_uint32(const uint32_t* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+#define UINT32_SUM_BATCH_VECTORS 256u
+
+static inline error_code_t _sum_uint32_tail(
+    const uint32_t* data,
+    size_t i,
+    size_t len,
+    uint64_t sum,
+    uint32_t* out
+) {
+    if (sum > UINT32_MAX) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    for (; i < len; ++i) {
+        sum += (uint64_t)data[i];
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *out = (uint32_t)sum;
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_uint32(
+    const uint32_t* data,
+    size_t len,
+    uint32_t* value
+) {
+    size_t i = 0u;
+    uint64_t sum = 0u;
+
+    const size_t lanes = (size_t)svcntw();
+
+    const svbool_t pg32 = svptrue_b32();
+    const svbool_t pg64 = svptrue_b64();
+
+    while (len - i >= lanes) {
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > UINT32_SUM_BATCH_VECTORS) {
+            vectors = UINT32_SUM_BATCH_VECTORS;
+        }
+
+        svuint64_t acc_lo = svdup_n_u64(0u);
+        svuint64_t acc_hi = svdup_n_u64(0u);
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            svuint32_t v = svld1_u32(pg32, data + i);
+
+            acc_lo = svadd_u64_x(
+                pg64,
+                acc_lo,
+                svunpklo_u64(v)
+            );
+
+            acc_hi = svadd_u64_x(
+                pg64,
+                acc_hi,
+                svunpkhi_u64(v)
+            );
+
+            i += lanes;
+        }
+
+        svuint64_t acc = svadd_u64_x(
+            pg64,
+            acc_lo,
+            acc_hi
+        );
+
+        sum += svaddv_u64(pg64, acc);
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    /* Process the remaining elements using predication. */
+    if (i < len) {
+        svbool_t pg = svwhilelt_b32(
+            (uint64_t)i,
+            (uint64_t)len
+        );
+
+        svuint32_t v = svld1_u32(pg, data + i);
+
+        sum += svaddv_u32(pg, v);
+
+        if (sum > UINT32_MAX) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = (uint32_t)sum;
+
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE_UINT32_INL */
