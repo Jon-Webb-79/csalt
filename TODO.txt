@@ -1,7 +1,6 @@
-1. max (ldouble)
-2. sum
-3. cumulative_sum
-4. avg
+1. sum
+2. cumulative_sum
+3. avg
 
 avx2
 avx512

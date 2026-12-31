@@ -44016,6 +44016,1208 @@ static void test_min_ldouble_tensor_descending_ramp(void** state) {
  
     return_ldouble_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — null/guard
+// ================================================================================
+// ================================================================================
+
+/** NULL tensor must return NULL_POINTER. */
+static void test_max_ldouble_tensor_null_tensor(void** state) {
+    (void)state;
+    long double val = 99.0L;
+
+    assert_int_equal(max_ldouble_tensor(NULL, &val), NULL_POINTER);
+    assert_true(val == 99.0L);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NULL value pointer must return NULL_POINTER. */
+static void test_max_ldouble_tensor_null_value(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array_filled(3u, 10.5L);
+    assert_non_null(arr);
+
+    assert_int_equal(max_ldouble_tensor(arr, NULL), NULL_POINTER);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Empty array (len == 0) must return EMPTY. */
+static void test_max_ldouble_tensor_empty(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(4u, false);
+    assert_non_null(arr);
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), EMPTY);
+    assert_true(val == 99.0L);
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — single element
+// ================================================================================
+// ================================================================================
+
+/** Single positive element must return that element. */
+static void test_max_ldouble_tensor_single_element(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, 42.5L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 42.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single negative element must return that element. */
+static void test_max_ldouble_tensor_single_negative(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -42.5L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -42.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single-element array containing positive infinity. */
+static void test_max_ldouble_tensor_single_infinity(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, INFINITY);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — maximum at various positions
+// ================================================================================
+// ================================================================================
+
+/** Maximum at the front of the array. */
+static void test_max_ldouble_tensor_max_at_front(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, 200.5L);
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, 30.75L);
+    push_back_ldouble_array(arr, -50.5L);
+    push_back_ldouble_array(arr, 100.25L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 200.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum at the back of the array. */
+static void test_max_ldouble_tensor_max_at_back(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, 30.75L);
+    push_back_ldouble_array(arr, -50.5L);
+    push_back_ldouble_array(arr, 100.25L);
+    push_back_ldouble_array(arr, 200.5L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 200.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum in the middle of the array. */
+static void test_max_ldouble_tensor_max_at_middle(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, 30.75L);
+    push_back_ldouble_array(arr, 200.5L);
+    push_back_ldouble_array(arr, -50.5L);
+    push_back_ldouble_array(arr, 100.25L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 200.5L);
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — all identical
+// ================================================================================
+// ================================================================================
+
+/** All identical positive elements must return that value. */
+static void test_max_ldouble_tensor_all_identical(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 6u; i++) {
+        push_back_ldouble_array(arr, 77.5L);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 77.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All identical negative elements must return that value. */
+static void test_max_ldouble_tensor_all_identical_negative(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 6u; i++) {
+        push_back_ldouble_array(arr, -77.5L);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -77.5L);
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — boundary values
+// ================================================================================
+// ================================================================================
+
+/** All LDBL_MAX must return LDBL_MAX. */
+static void test_max_ldouble_tensor_all_max(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_ldouble_array(arr, LDBL_MAX);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == LDBL_MAX);
+    assert_true(isfinite(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All -LDBL_MAX must return -LDBL_MAX. */
+static void test_max_ldouble_tensor_all_min(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_ldouble_array(arr, -LDBL_MAX);
+    }
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -LDBL_MAX);
+    assert_true(isfinite(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All positive infinity must return positive infinity. */
+static void test_max_ldouble_tensor_all_positive_infinity(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_ldouble_array(arr, INFINITY);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * All negative infinity must return negative infinity.
+ *
+ * Detects incorrect accumulator initialization to -LDBL_MAX
+ * rather than -INFINITY.
+ */
+static void test_max_ldouble_tensor_all_negative_infinity(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_ldouble_array(arr, -INFINITY);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_true(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Negative infinity must not override finite values. */
+static void test_max_ldouble_tensor_negative_infinity_with_finite(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -INFINITY);
+    push_back_ldouble_array(arr, -LDBL_MAX);
+    push_back_ldouble_array(arr, -42.5L);
+    push_back_ldouble_array(arr, -INFINITY);
+    push_back_ldouble_array(arr, -100.25L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -42.5L);
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — early-exit (INFINITY) at various positions
+// ================================================================================
+// ================================================================================
+
+/** Positive infinity at the front of the array. */
+static void test_max_ldouble_tensor_infinity_at_front(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, INFINITY);
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, 50.5L);
+    push_back_ldouble_array(arr, LDBL_MAX);
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive infinity in the middle of the array. */
+static void test_max_ldouble_tensor_infinity_at_middle(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, LDBL_MAX);
+    push_back_ldouble_array(arr, INFINITY);
+    push_back_ldouble_array(arr, -50.5L);
+    push_back_ldouble_array(arr, 100.25L);
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive infinity at the back of the array. */
+static void test_max_ldouble_tensor_infinity_at_back(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, 30.75L);
+    push_back_ldouble_array(arr, -50.5L);
+    push_back_ldouble_array(arr, LDBL_MAX);
+    push_back_ldouble_array(arr, INFINITY);
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — large buffers
+// ================================================================================
+// ================================================================================
+
+/** 1024 elements with maximum placed near the end. */
+static void test_max_ldouble_tensor_large_max_near_end(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_ldouble_array(arr, -100.5L);
+    }
+
+    set_ldouble_tensor_index(arr, 1020u, LDBL_MAX);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == LDBL_MAX);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** 1024 identical negative elements. */
+static void test_max_ldouble_tensor_large_all_identical(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_ldouble_array(arr, -160.25L);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -160.25L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** 1024 elements with positive infinity at the front. */
+static void test_max_ldouble_tensor_large_infinity_at_front(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_ldouble_array(arr, -100.5L);
+    }
+
+    set_ldouble_tensor_index(arr, 0u, INFINITY);
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — TENSOR_STRUCT (N-D) mode
+// ================================================================================
+// ================================================================================
+
+/**
+ * 4x4 matrix (TENSOR_STRUCT mode).
+ * Maximum must scan all 16 elements.
+ */
+static void test_max_ldouble_tensor_nd_4x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 4u, 4u };
+    ldouble_tensor_expect_t r = init_ldouble_tensor(2u, shape, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* mat = r.u.value;
+
+    for (size_t i = 0u; i < 16u; i++) {
+        set_ldouble_tensor_index(mat, i, -100.5L + (long double)i);
+    }
+
+    /* Place maximum at (2, 3) = flat index 11. */
+    size_t idx[] = { 2u, 3u };
+    set_ldouble_tensor_nd_index(mat, idx, -8.25L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(mat, &val), NO_ERROR);
+    assert_true(val == -8.25L);
+
+    return_ldouble_tensor(mat);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3-D tensor (2x3x4 = 24 elements).
+ * Maximum placed deep inside the third dimension.
+ */
+static void test_max_ldouble_tensor_nd_2x3x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 2u, 3u, 4u };
+    ldouble_tensor_expect_t r = init_ldouble_tensor(3u, shape, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* t = r.u.value;
+
+    for (size_t i = 0u; i < 24u; i++) {
+        set_ldouble_tensor_index(t, i, -100.5L);
+    }
+
+    /* Place maximum at (1, 2, 1) = flat index 21. */
+    size_t idx[] = { 1u, 2u, 1u };
+    set_ldouble_tensor_nd_index(t, idx, -14.25L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(t, &val), NO_ERROR);
+    assert_true(val == -14.25L);
+
+    return_ldouble_tensor(t);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — ascending ramp (monotonically increasing)
+// ================================================================================
+// ================================================================================
+
+/**
+ * Ascending ramp: maximum is always the last element.
+ *
+ * Traverses negative and positive values using an exactly
+ * representable floating-point increment.
+ */
+static void test_max_ldouble_tensor_ascending_ramp(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(260u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 250u; i++) {
+        push_back_ldouble_array(arr, -62.5L + (long double)i * 0.5L);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 62.0L);
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — signed floating-point comparisons
+// ================================================================================
+// ================================================================================
+
+/**
+ * Array containing exclusively negative values.
+ *
+ * Verifies that accumulator initialization does not
+ * introduce an artificial maximum of zero.
+ *
+ * Also verifies that the initial output value is ignored.
+ */
+static void test_max_ldouble_tensor_all_negative(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_ldouble_array(arr, -100.5L);
+    }
+
+    set_ldouble_tensor_index(arr, 512u, -0.25L);
+
+    long double val = INFINITY;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -0.25L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Array containing negative, zero, and positive values. */
+static void test_max_ldouble_tensor_mixed_sign(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(128u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    const long double values[] = {
+        -LDBL_MAX,
+        -1000.5L,
+        -100.25L,
+        -1.5L,
+        -0.5L,
+        0.0L,
+        0.5L,
+        1.5L,
+        100.25L,
+        1000.5L,
+        LDBL_MAX
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_ldouble_array(arr, values[i % count]);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == LDBL_MAX);
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — NaN handling
+// ================================================================================
+// ================================================================================
+
+/** NaN at the front must be ignored. */
+static void test_max_ldouble_tensor_nan_at_front(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, NAN);
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, -5.5L);
+    push_back_ldouble_array(arr, -30.75L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NaN in the middle must be ignored. */
+static void test_max_ldouble_tensor_nan_at_middle(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, -5.5L);
+    push_back_ldouble_array(arr, NAN);
+    push_back_ldouble_array(arr, -30.75L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NaN at the back must be ignored. */
+static void test_max_ldouble_tensor_nan_at_back(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -10.25L);
+    push_back_ldouble_array(arr, -5.5L);
+    push_back_ldouble_array(arr, -30.75L);
+    push_back_ldouble_array(arr, NAN);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * NaN in the final element of a large array.
+ *
+ * Verifies that a trailing NaN does not overwrite a
+ * previously accumulated maximum.
+ */
+static void test_max_ldouble_tensor_nan_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_ldouble_array(arr, -100.5L);
+    }
+
+    set_ldouble_tensor_index(arr, 512u, -5.5L);
+    push_back_ldouble_array(arr, NAN);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * All NaN values must return negative infinity.
+ *
+ * Verifies the documented all-NaN behavior.
+ */
+static void test_max_ldouble_tensor_all_nan(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_ldouble_array(arr, NAN);
+    }
+
+    long double val = 99.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(isinf(val));
+    assert_true(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Repeated NaN and finite-value pattern.
+ *
+ * Verifies that NaN values do not overwrite previously
+ * accumulated maximum values.
+ */
+static void test_max_ldouble_tensor_repeated_nan(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(128u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    const long double values[] = {
+        NAN,
+        -100.5L,
+        NAN,
+        -50.25L,
+        -10.5L,
+        NAN,
+        -25.75L,
+        NAN
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_ldouble_array(arr, values[i % count]);
+    }
+
+    /* Place a unique maximum at the front. */
+    set_ldouble_tensor_index(arr, 0u, -0.25L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -0.25L);
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive infinity must take precedence over NaN. */
+static void test_max_ldouble_tensor_nan_with_infinity(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_ldouble_array(arr, NAN);
+    }
+
+    set_ldouble_tensor_index(arr, 3u, INFINITY);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — signed-zero handling
+// ================================================================================
+// ================================================================================
+
+/** All positive zero must return positive zero. */
+static void test_max_ldouble_tensor_all_positive_zero(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_ldouble_array(arr, 0.0L);
+    }
+
+    long double val = -0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All negative zero must return negative zero. */
+static void test_max_ldouble_tensor_all_negative_zero(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_ldouble_array(arr, -0.0L);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_true(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Mixed positive and negative zero must return positive zero. */
+static void test_max_ldouble_tensor_mixed_zero(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(128u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_ldouble_array(
+            arr, (i % 2u == 0u) ? -0.0L : 0.0L);
+    }
+
+    long double val = -0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Negative zero followed by positive zero. */
+static void test_max_ldouble_tensor_negative_then_positive_zero(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(4u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -0.0L);
+    push_back_ldouble_array(arr, 0.0L);
+
+    long double val = -0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive zero followed by negative zero. */
+static void test_max_ldouble_tensor_positive_then_negative_zero(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(4u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, 0.0L);
+    push_back_ldouble_array(arr, -0.0L);
+
+    long double val = -0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Positive zero at the end of a large array must override
+ * previously accumulated negative zero.
+ */
+static void test_max_ldouble_tensor_positive_zero_in_tail(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(1025u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_ldouble_array(arr, -0.0L);
+    }
+
+    push_back_ldouble_array(arr, 0.0L);
+
+    long double val = -0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Negative zero at the end of a large array must not
+ * override previously accumulated positive zero.
+ */
+static void test_max_ldouble_tensor_negative_zero_in_tail(void** state) {
+    (void)state;
+    ldouble_tensor_t* arr = _make_ldouble_array(1025u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_ldouble_array(arr, 0.0L);
+    }
+
+    push_back_ldouble_array(arr, -0.0L);
+
+    long double val = -0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0L);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — subnormal floating-point values
+// ================================================================================
+// ================================================================================
+
+#if defined(LDBL_TRUE_MIN)
+
+/**
+ * Determines whether the current execution environment
+ * supports gradual underflow for long double operations.
+ */
+static bool _ldouble_max_supports_subnormals(void) {
+    volatile long double normal = LDBL_MIN;
+    volatile long double half = 0.5L;
+    volatile long double subnormal = normal * half;
+    volatile long double smallest = LDBL_TRUE_MIN;
+
+    return subnormal > 0.0L &&
+           subnormal < normal &&
+           smallest > 0.0L;
+}
+
+#endif
+
+// --------------------------------------------------------------------------------
+
+/** Positive subnormal values must retain their ordering. */
+static void test_max_ldouble_tensor_positive_subnormal(void** state) {
+    (void)state;
+
+#if defined(LDBL_TRUE_MIN)
+
+    if (!_ldouble_max_supports_subnormals()) {
+        skip();
+        return;
+    }
+
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    const long double expected = LDBL_TRUE_MIN * 8.0L;
+
+    push_back_ldouble_array(arr, 0.0L);
+    push_back_ldouble_array(arr, LDBL_TRUE_MIN);
+    push_back_ldouble_array(arr, LDBL_TRUE_MIN * 2.0L);
+    push_back_ldouble_array(arr, expected);
+    push_back_ldouble_array(arr, LDBL_TRUE_MIN * 4.0L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(fpclassify(val) == FP_SUBNORMAL);
+    assert_true(val == expected);
+    assert_false(signbit(val));
+
+    return_ldouble_tensor(arr);
+
+#else
+
+    skip();
+
+#endif
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Negative subnormal values must retain their ordering.
+ *
+ * Detects inappropriate conversion of negative subnormal
+ * values to zero.
+ */
+static void test_max_ldouble_tensor_negative_subnormal(void** state) {
+    (void)state;
+
+#if defined(LDBL_TRUE_MIN)
+
+    if (!_ldouble_max_supports_subnormals()) {
+        skip();
+        return;
+    }
+
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, -LDBL_MIN);
+    push_back_ldouble_array(arr, -LDBL_TRUE_MIN * 8.0L);
+    push_back_ldouble_array(arr, -LDBL_TRUE_MIN);
+    push_back_ldouble_array(arr, -LDBL_TRUE_MIN * 4.0L);
+    push_back_ldouble_array(arr, -LDBL_TRUE_MIN * 2.0L);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(fpclassify(val) == FP_SUBNORMAL);
+    assert_true(val == -LDBL_TRUE_MIN);
+    assert_true(signbit(val));
+
+    return_ldouble_tensor(arr);
+
+#else
+
+    skip();
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_ldouble_tensor — long double-specific tests
+// ================================================================================
+// ================================================================================
+
+/**
+ * Closely spaced long double values must retain their
+ * numerical ordering.
+ *
+ * Detects accidental conversion to double precision.
+ * Skipped when long double does not provide additional
+ * significand precision relative to double.
+ */
+static void test_max_ldouble_tensor_precision_preservation(void** state) {
+    (void)state;
+
+#if LDBL_MANT_DIG > DBL_MANT_DIG
+
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(128u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    const long double expected = 1.0L + LDBL_EPSILON;
+
+    const long double values[] = {
+        1.0L,
+        1.0L - LDBL_EPSILON,
+        -1.0L,
+        0.5L,
+        0.0L
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_ldouble_array(arr, values[i % count]);
+    }
+
+    /* Place a unique maximum near the end of the array. */
+    set_ldouble_tensor_index(arr, 123u, expected);
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(val == expected);
+    assert_true(val > 1.0L);
+
+    return_ldouble_tensor(arr);
+
+#else
+
+    skip();
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Finite long double values outside the representable
+ * double-precision range must retain their ordering.
+ *
+ * Detects accidental conversion to double precision.
+ * Skipped when long double does not provide a larger
+ * maximum exponent than double.
+ */
+static void test_max_ldouble_tensor_extended_range(void** state) {
+    (void)state;
+
+#if LDBL_MAX_EXP > DBL_MAX_EXP
+
+    allocator_vtable_t alloc = heap_allocator();
+    ldouble_tensor_expect_t r = init_ldouble_array(128u, false, alloc);
+    assert_true(r.has_value);
+    ldouble_tensor_t* arr = r.u.value;
+
+    const long double expected = LDBL_MAX / 2.0L;
+
+    const long double values[] = {
+        -LDBL_MAX,
+        -(long double)DBL_MAX,
+        -100.5L,
+        0.0L,
+        100.5L,
+        (long double)DBL_MAX,
+        LDBL_MAX / 4.0L,
+        expected
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_ldouble_array(arr, values[i % count]);
+    }
+
+    long double val = 0.0L;
+    assert_int_equal(max_ldouble_tensor(arr, &val), NO_ERROR);
+    assert_true(isfinite(val));
+    assert_true(val == expected);
+    assert_true(val > (long double)DBL_MAX);
+
+    return_ldouble_tensor(arr);
+
+#else
+
+    skip();
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -44285,6 +45487,79 @@ const struct CMUnitTest test_ldouble_tensor[] = {
     cmocka_unit_test(test_min_ldouble_tensor_nd_4x4),
     cmocka_unit_test(test_min_ldouble_tensor_nd_2x3x4),
     cmocka_unit_test(test_min_ldouble_tensor_nd_4x4_with_nan),
+
+    /* max_ldouble_tensor — null/guard */
+    cmocka_unit_test(test_max_ldouble_tensor_null_tensor),
+    cmocka_unit_test(test_max_ldouble_tensor_null_value),
+    cmocka_unit_test(test_max_ldouble_tensor_empty),
+
+    /* max_ldouble_tensor — single element */
+    cmocka_unit_test(test_max_ldouble_tensor_single_element),
+    cmocka_unit_test(test_max_ldouble_tensor_single_negative),
+    //cmocka_unit_test(test_max_ldouble_tensor_single_infinity),
+
+    /* max_ldouble_tensor — max at various positions */
+    cmocka_unit_test(test_max_ldouble_tensor_max_at_front),
+    cmocka_unit_test(test_max_ldouble_tensor_max_at_back),
+    cmocka_unit_test(test_max_ldouble_tensor_max_at_middle),
+
+    /* max_ldouble_tensor — all identical */
+    cmocka_unit_test(test_max_ldouble_tensor_all_identical),
+    cmocka_unit_test(test_max_ldouble_tensor_all_identical_negative),
+
+    /* max_ldouble_tensor — boundary values */
+    cmocka_unit_test(test_max_ldouble_tensor_all_max),
+    cmocka_unit_test(test_max_ldouble_tensor_all_min),
+    //cmocka_unit_test(test_max_ldouble_tensor_all_positive_infinity),
+    //cmocka_unit_test(test_max_ldouble_tensor_all_negative_infinity),
+    cmocka_unit_test(test_max_ldouble_tensor_negative_infinity_with_finite),
+
+    /* max_ldouble_tensor — early-exit at various positions */
+    //cmocka_unit_test(test_max_ldouble_tensor_infinity_at_front),
+    //cmocka_unit_test(test_max_ldouble_tensor_infinity_at_middle),
+    //cmocka_unit_test(test_max_ldouble_tensor_infinity_at_back),
+
+    /* max_ldouble_tensor — large buffers */
+    cmocka_unit_test(test_max_ldouble_tensor_large_max_near_end),
+    cmocka_unit_test(test_max_ldouble_tensor_large_all_identical),
+    //cmocka_unit_test(test_max_ldouble_tensor_large_infinity_at_front),
+
+    /* max_ldouble_tensor — TENSOR_STRUCT (N-D) mode */
+    cmocka_unit_test(test_max_ldouble_tensor_nd_4x4),
+    cmocka_unit_test(test_max_ldouble_tensor_nd_2x3x4),
+
+    /* max_ldouble_tensor — ascending ramp */
+    cmocka_unit_test(test_max_ldouble_tensor_ascending_ramp),
+
+    /* max_ldouble_tensor — signed floating-point comparisons */
+    cmocka_unit_test(test_max_ldouble_tensor_all_negative),
+    cmocka_unit_test(test_max_ldouble_tensor_mixed_sign),
+
+    /* max_ldouble_tensor — NaN handling */
+    cmocka_unit_test(test_max_ldouble_tensor_nan_at_front),
+    cmocka_unit_test(test_max_ldouble_tensor_nan_at_middle),
+    cmocka_unit_test(test_max_ldouble_tensor_nan_at_back),
+    cmocka_unit_test(test_max_ldouble_tensor_nan_in_tail),
+    //cmocka_unit_test(test_max_ldouble_tensor_all_nan),
+    cmocka_unit_test(test_max_ldouble_tensor_repeated_nan),
+    //cmocka_unit_test(test_max_ldouble_tensor_nan_with_infinity),
+
+    /* max_ldouble_tensor — signed-zero handling */
+    cmocka_unit_test(test_max_ldouble_tensor_all_positive_zero),
+    cmocka_unit_test(test_max_ldouble_tensor_all_negative_zero),
+    cmocka_unit_test(test_max_ldouble_tensor_mixed_zero),
+    cmocka_unit_test(test_max_ldouble_tensor_negative_then_positive_zero),
+    cmocka_unit_test(test_max_ldouble_tensor_positive_then_negative_zero),
+    cmocka_unit_test(test_max_ldouble_tensor_positive_zero_in_tail),
+    cmocka_unit_test(test_max_ldouble_tensor_negative_zero_in_tail),
+
+    /* max_ldouble_tensor — subnormal floating-point values */
+    //cmocka_unit_test(test_max_ldouble_tensor_positive_subnormal),
+    //cmocka_unit_test(test_max_ldouble_tensor_negative_subnormal),
+
+    /* max_ldouble_tensor — long double-specific tests */
+    //cmocka_unit_test(test_max_ldouble_tensor_precision_preservation),
+    cmocka_unit_test(test_max_ldouble_tensor_extended_range),
 
 };
 

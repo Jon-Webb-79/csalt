@@ -339,6 +339,37 @@ error_code_t min_ldouble_tensor(const ldouble_tensor_t* t, long double* value) {
     *value = cur_min;
     return NO_ERROR;
 }
+// --------------------------------------------------------------------------------
+
+error_code_t max_ldouble_tensor(const ldouble_tensor_t* t,
+                               long double* value) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)            return NULL_POINTER;
+    if (t->base->data == NULL)      return EMPTY;
+    if (t->base->len == 0u)         return EMPTY;
+
+    const long double* data = (const long double*)t->base->data;
+    long double max_val = -INFINITY;
+
+    for (size_t i = 0u; i < t->base->len; i++) {
+        long double v = data[i];
+
+        /* Ignore NaN values. */
+        if (isnan(v)) continue;
+
+        /* Prefer positive zero over negative zero. */
+        if (v > max_val ||
+            (v == 0.0L && max_val == 0.0L && !signbit(v))) {
+            max_val = v;
+
+            /* No larger representable value exists. */
+            if (max_val == INFINITY) break;
+        }
+    }
+
+    *value = max_val;
+    return NO_ERROR;
+}
 // ================================================================================
 // ================================================================================
 // eof
