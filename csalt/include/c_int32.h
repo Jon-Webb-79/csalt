@@ -1201,6 +1201,146 @@ static inline error_code_t get_int32_tensor_nd_index(const int32_tensor_t* t,
  * @see min_int32_tensor
  */
 error_code_t max_int32_tensor(const int32_tensor_t* t, int32_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the sum of all elements in a signed 32-bit tensor.
+ *
+ * Computes the arithmetic sum of all elements in the specified tensor.
+ * The operation utilizes SIMD acceleration when supported by the target
+ * architecture, with a scalar implementation provided as a fallback.
+ *
+ * SIMD implementations perform intermediate calculations using signed
+ * 64-bit accumulators to prevent arithmetic overflow during vector
+ * accumulation and horizontal reduction. Intermediate batch sums are
+ * accumulated using a portable two-word accumulator to preserve the
+ * exact mathematical sum without requiring compiler-specific 128-bit
+ * integer types.
+ *
+ * Numerical overflow is determined from the final mathematical sum,
+ * rather than intermediate partial sums. Consequently, positive and
+ * negative elements may cancel one another even when an intermediate
+ * partial sum exceeds the representable range of an int32_t.
+ *
+ * @param[in] t Pointer to the signed 32-bit tensor whose elements
+ *              are to be summed.
+ * @param[out] value Pointer to an int32_t variable in which the
+ *                   computed sum will be stored upon successful
+ *                   completion.
+ *
+ * @return error_code_t Status code indicating the result of the
+ *         operation.
+ *
+ * @retval NO_ERROR The sum was successfully computed and stored
+ *                  in the variable referenced by value.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval NUMERIC_OVERFLOW The final mathematical sum exceeds
+ *                          INT32_MAX or is less than INT32_MIN.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - The final mathematical sum exceeds the maximum representable
+ *     value of an int32_t (INT32_MAX).
+ *   - The final mathematical sum is less than the minimum representable
+ *     value of an int32_t (INT32_MIN).
+ *
+ * @note The tensor is not modified by this operation.
+ * @note If an error is returned, the variable referenced by value
+ *       remains unchanged, provided value is a valid pointer.
+ * @note A sum equal to INT32_MAX or INT32_MIN is valid and does
+ *       not constitute numerical overflow.
+ * @note Intermediate partial sums outside the representable range
+ *       of an int32_t do not constitute numerical overflow if the
+ *       final mathematical sum is within the representable range.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       successfully returns a sum of zero.
+ * @note Only elements within the logical length of the tensor are
+ *       included in the summation. Unused allocated capacity is ignored.
+ * @note SIMD instruction selection is determined at compile time
+ *       based on the supported target architecture.
+ * @note This function does not allocate or deallocate dynamic memory.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of elements in the tensor.
+ * SIMD acceleration allows multiple elements to be processed
+ * simultaneously, while batched accumulation reduces the frequency
+ * of horizontal reductions and updates to the two-word accumulator.
+ *
+ * @par Space Complexity
+ * O(1), as the amount of auxiliary storage is independent of the
+ * number of elements in the tensor.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include <inttypes.h>
+ * #include "c_int32.h"
+ *
+ * int32_tensor_t* t = _make_int32_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_int32_array(t, 100);
+ *     push_back_int32_array(t, -50);
+ *     push_back_int32_array(t, 25);
+ *     push_back_int32_array(t, -10);
+ *
+ *     int32_t value = 0;
+ *     error_code_t err = sum_int32_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %" PRId32 "\n", value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor sum.\n");
+ *     }
+ *
+ *     return_int32_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 65
+ * @endcode
+ *
+ * @par Numerical Overflow and Cancellation
+ * The following examples illustrate the numerical overflow behavior:
+ *
+ * | Tensor Elements                     | Return Code      | Result    |
+ * |-------------------------------------|------------------|-----------|
+ * | 10, -20, 30                         | NO_ERROR         | 20        |
+ * | -10, -20, -30                       | NO_ERROR         | -60       |
+ * | INT32_MAX, 0                        | NO_ERROR         | INT32_MAX |
+ * | INT32_MIN, 0                        | NO_ERROR         | INT32_MIN |
+ * | INT32_MAX, 1                        | NUMERIC_OVERFLOW | Unchanged |
+ * | INT32_MIN, -1                       | NUMERIC_OVERFLOW | Unchanged |
+ * | INT32_MAX, 1, -1                    | NO_ERROR         | INT32_MAX |
+ * | INT32_MIN, -1, 1                    | NO_ERROR         | INT32_MIN |
+ * | INT32_MAX, INT32_MIN                | NO_ERROR         | -1        |
+ * | INT32_MAX, INT32_MAX, -INT32_MAX    | NO_ERROR         | INT32_MAX |
+ *
+ * @see min_int32_tensor
+ * @see max_int32_tensor
+ * @see sum_uint32_tensor
+ * @see push_back_int32_array
+ * @see return_int32_tensor
+ */
+error_code_t sum_int32_tensor(const int32_tensor_t* t,
+                              int32_t* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

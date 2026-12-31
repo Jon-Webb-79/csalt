@@ -53,61 +53,148 @@ static inline error_code_t simd_min_int32(const int32_t* data,
     return NO_ERROR;
 }
 
-// --------------------------------------------------------------------------------
+#define INT32_SUM_BATCH_VECTORS 256u
 
-static inline error_code_t simd_max_int32(const int32_t* data,
-                                         size_t len,
-                                         int32_t* out) {
-    size_t i = 0u;
-    int32_t max_val = *out;
+typedef struct {
+    uint64_t low;
+    uint64_t high;
+} int32_sum_accumulator_t;
+// ================================================================================
 
-    if (max_val == INT32_MAX) return NO_ERROR;
+static inline void _sum_int32_accumulate(
+    int32_sum_accumulator_t* acc,
+    int64_t value
+) {
+    const uint64_t previous = acc->low;
 
-    int32x4_t vmax = vdupq_n_s32(INT32_MIN);
+    acc->low += (uint64_t)value;
 
-    /* Process 4 elements per iteration. */
-    for (; len - i >= 4u; i += 4u) {
-        int32x4_t v = vld1q_s32(data + i);
-
-        vmax = vmaxq_s32(vmax, v);
+    /*
+     * Sign-extend the signed 64-bit value into the
+     * upper word of the accumulator.
+     */
+    if (value < 0) {
+        acc->high += UINT64_MAX;
     }
 
-    /* Horizontal signed maximum reduction. */
-#if defined(__aarch64__)
+    /*
+     * Propagate unsigned carry into the upper word.
+     */
+    if (acc->low < previous) {
+        ++acc->high;
+    }
+}
+// ================================================================================
 
-    int32_t vec_max = vmaxvq_s32(vmax);
+static inline error_code_t _sum_int32_finalize(
+    const int32_sum_accumulator_t* acc,
+    int32_t* value
+) {
+    /*
+     * Nonnegative result within the int32_t range.
+     */
+    if (acc->high == 0u &&
+        acc->low <= (uint64_t)INT32_MAX) {
 
-#else
-
-    int32x2_t lo = vget_low_s32(vmax);
-    int32x2_t hi = vget_high_s32(vmax);
-
-    int32x2_t max2 = vmax_s32(lo, hi);
-
-    max2 = vpmax_s32(max2, max2);
-
-    int32_t vec_max = vget_lane_s32(max2, 0);
-
-#endif
-
-    if (vec_max > max_val) max_val = vec_max;
-
-    if (max_val == INT32_MAX) {
-        *out = max_val;
+        *value = (int32_t)acc->low;
         return NO_ERROR;
     }
 
-    /* Process remaining elements. */
-    for (; i < len; i++) {
-        if (data[i] > max_val) {
-            max_val = data[i];
+    /*
+     * Negative result within the int32_t range.
+     */
+    if (acc->high == UINT64_MAX &&
+        acc->low >= UINT64_MAX - (uint64_t)INT32_MAX) {
 
-            if (max_val == INT32_MAX) break;
-        }
+        *value = -(int32_t)(~acc->low) - 1;
+        return NO_ERROR;
     }
 
-    *out = max_val;
-    return NO_ERROR;
+    return NUMERIC_OVERFLOW;
+}
+// ================================================================================
+
+static inline error_code_t _sum_int32_tail(
+    const int32_t* data,
+    size_t i,
+    size_t len,
+    int32_sum_accumulator_t acc,
+    int32_t* value
+) {
+    for (; i < len; ++i) {
+        _sum_int32_accumulate(&acc, (int64_t)data[i]);
+    }
+
+    return _sum_int32_finalize(&acc, value);
+}
+
+#include <arm_neon.h>
+
+static inline error_code_t simd_sum_int32(
+    const int32_t* data,
+    size_t len,
+    int32_t* value
+) {
+    const size_t lanes = 4u;
+
+    int32_sum_accumulator_t acc = {0u, 0u};
+
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        int64x2_t acc0 = vdupq_n_s64(0);
+        int64x2_t acc1 = vdupq_n_s64(0);
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > INT32_SUM_BATCH_VECTORS) {
+            vectors = INT32_SUM_BATCH_VECTORS;
+        }
+
+        size_t j = 0u;
+
+        /*
+         * Process two independent vectors per iteration.
+         */
+        for (; vectors - j >= 2u; j += 2u) {
+            int32x4_t v0 = vld1q_s32(data + i);
+            int32x4_t v1 = vld1q_s32(data + i + lanes);
+
+            acc0 = vpadalq_s32(acc0, v0);
+            acc1 = vpadalq_s32(acc1, v1);
+
+            i += 2u * lanes;
+        }
+
+        /*
+         * Process a remaining complete vector.
+         */
+        if (j < vectors) {
+            int32x4_t v = vld1q_s32(data + i);
+
+            acc0 = vpadalq_s32(acc0, v);
+
+            i += lanes;
+        }
+
+        int64x2_t total = vaddq_s64(acc0, acc1);
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+        int64_t batch_sum = vaddvq_s64(total);
+
+#else
+
+        int64_t batch_sum =
+            vgetq_lane_s64(total, 0) +
+            vgetq_lane_s64(total, 1);
+
+#endif
+
+        _sum_int32_accumulate(&acc, batch_sum);
+    }
+
+    return _sum_int32_tail(data, i, len, acc, value);
 }
 
 #endif /* SIMD_NEON_MIN_INT32_INL */

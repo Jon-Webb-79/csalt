@@ -143,6 +143,141 @@ static inline error_code_t simd_max_int32(const int32_t* data,
     return NO_ERROR;
 }
 
+#define INT32_SUM_BATCH_VECTORS 256u
+
+typedef struct {
+    uint64_t low;
+    uint64_t high;
+} int32_sum_accumulator_t;
+// ================================================================================
+
+static inline void _sum_int32_accumulate(
+    int32_sum_accumulator_t* acc,
+    int64_t value
+) {
+    const uint64_t previous = acc->low;
+
+    acc->low += (uint64_t)value;
+
+    /*
+     * Sign-extend the signed 64-bit value into the
+     * upper word of the accumulator.
+     */
+    if (value < 0) {
+        acc->high += UINT64_MAX;
+    }
+
+    /*
+     * Propagate unsigned carry into the upper word.
+     */
+    if (acc->low < previous) {
+        ++acc->high;
+    }
+}
+// ================================================================================
+
+static inline error_code_t _sum_int32_finalize(
+    const int32_sum_accumulator_t* acc,
+    int32_t* value
+) {
+    /*
+     * Nonnegative result within the int32_t range.
+     */
+    if (acc->high == 0u &&
+        acc->low <= (uint64_t)INT32_MAX) {
+
+        *value = (int32_t)acc->low;
+        return NO_ERROR;
+    }
+
+    /*
+     * Negative result within the int32_t range.
+     */
+    if (acc->high == UINT64_MAX &&
+        acc->low >= UINT64_MAX - (uint64_t)INT32_MAX) {
+
+        *value = -(int32_t)(~acc->low) - 1;
+        return NO_ERROR;
+    }
+
+    return NUMERIC_OVERFLOW;
+}
+// ================================================================================
+
+static inline error_code_t _sum_int32_tail(
+    const int32_t* data,
+    size_t i,
+    size_t len,
+    int32_sum_accumulator_t acc,
+    int32_t* value
+) {
+    for (; i < len; ++i) {
+        _sum_int32_accumulate(&acc, (int64_t)data[i]);
+    }
+
+    return _sum_int32_finalize(&acc, value);
+}
+
+#include <smmintrin.h>
+
+static inline error_code_t simd_sum_int32(
+    const int32_t* data,
+    size_t len,
+    int32_t* value
+) {
+    const size_t lanes = 4u;
+
+    int32_sum_accumulator_t acc = {0u, 0u};
+
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        __m128i acc_lo = _mm_setzero_si128();
+        __m128i acc_hi = _mm_setzero_si128();
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > INT32_SUM_BATCH_VECTORS) {
+            vectors = INT32_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m128i v = _mm_loadu_si128(
+                (const __m128i*)(data + i)
+            );
+
+            __m128i lo = _mm_cvtepi32_epi64(v);
+
+            __m128i hi = _mm_cvtepi32_epi64(
+                _mm_srli_si128(v, 8)
+            );
+
+            acc_lo = _mm_add_epi64(acc_lo, lo);
+            acc_hi = _mm_add_epi64(acc_hi, hi);
+
+            i += lanes;
+        }
+
+        __m128i total = _mm_add_epi64(acc_lo, acc_hi);
+
+        total = _mm_add_epi64(
+            total,
+            _mm_srli_si128(total, 8)
+        );
+
+        int64_t batch_sum;
+
+        _mm_storel_epi64(
+            (__m128i*)&batch_sum,
+            total
+        );
+
+        _sum_int32_accumulate(&acc, batch_sum);
+    }
+
+    return _sum_int32_tail(data, i, len, acc, value);
+}
+
 #endif /* SIMD_AVX2_MIN_INT32_INL */
 // ================================================================================
 // ================================================================================
