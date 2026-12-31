@@ -154,6 +154,53 @@ static inline error_code_t simd_min_double(const double* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_double(const double* data,
+                                           size_t len,
+                                           double* out) {
+    size_t i = 0u;
+    double max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    const size_t vl = svcntd();
+    svfloat64_t vmax = svdup_n_f64(-INFINITY);
+
+    /* Process vectors using predication. */
+    while (i < len) {
+        size_t remaining = len - i;
+
+        svbool_t pg = svwhilelt_b64(
+            (uint64_t)0,
+            (uint64_t)remaining);
+
+        svfloat64_t v = svld1_f64(pg, data + i);
+
+        /* Exclude NaN elements from the active predicate. */
+        svbool_t ordered = svcmpeq_f64(pg, v, v);
+
+        /* Preserve accumulator values in inactive lanes. */
+        vmax = svmaxnm_f64_m(ordered, vmax, v);
+
+        if (remaining <= vl) break;
+
+        i += vl;
+    }
+
+    /* Horizontal maximum-number reduction. */
+    double vec_max = svmaxnmv_f64(svptrue_b64(), vmax);
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0 && max_val == 0.0 &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE_DOUBLE_INL */

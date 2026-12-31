@@ -159,6 +159,84 @@ static inline error_code_t simd_min_double(const double* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed double-precision maximum using SSE4.1.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero when both are present.
+ *
+ * The first operand must not contain NaN values.
+ */
+static inline __m128d simd_max_pd_sse41(__m128d a, __m128d b) {
+    __m128d ordered = _mm_cmpord_pd(b, b);
+
+    /* Replace NaN elements with the corresponding accumulator. */
+    b = _mm_blendv_pd(a, b, ordered);
+
+    __m128d ab = _mm_max_pd(a, b);
+    __m128d ba = _mm_max_pd(b, a);
+
+    /* Resolve signed-zero ties. */
+    return _mm_and_pd(ab, ba);
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_double(const double* data,
+                                           size_t len,
+                                           double* out) {
+    size_t i = 0u;
+    double max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    __m128d vmax = _mm_set1_pd(-INFINITY);
+
+    /* Process 2 elements per iteration. */
+    for (; len - i >= 2u; i += 2u) {
+        __m128d v = _mm_loadu_pd(data + i);
+
+        vmax = simd_max_pd_sse41(vmax, v);
+    }
+
+    /* Horizontal maximum reduction. */
+    vmax = simd_max_pd_sse41(
+        vmax,
+        _mm_shuffle_pd(vmax, vmax, 0x1));
+
+    double vec_max = _mm_cvtsd_f64(vmax);
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0 && max_val == 0.0 &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    if (max_val == INFINITY) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        double v = data[i];
+
+        if (isnan(v)) continue;
+
+        if (v > max_val ||
+            (v == 0.0 && max_val == 0.0 && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SSE41_DOUBLE_INL */

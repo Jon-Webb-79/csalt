@@ -1,4 +1,4 @@
-1. max (double, ldouble)
+1. max (ldouble)
 2. sum
 3. cumulative_sum
 4. avg

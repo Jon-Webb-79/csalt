@@ -227,6 +227,111 @@ static inline error_code_t simd_min_double(const double* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed double-precision maximum across 256 bits.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero.
+ */
+static inline __m256d simd_max_pd_avx(__m256d a, __m256d b) {
+    __m256d ordered = _mm256_cmp_pd(b, b, _CMP_ORD_Q);
+
+    /* Replace NaN elements with the corresponding accumulator. */
+    b = _mm256_blendv_pd(a, b, ordered);
+
+    __m256d ab = _mm256_max_pd(a, b);
+    __m256d ba = _mm256_max_pd(b, a);
+
+    return _mm256_and_pd(ab, ba);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed double-precision maximum across 128 bits.
+ */
+static inline __m128d simd_max_pd_avx_128(__m128d a, __m128d b) {
+    __m128d ordered = _mm_cmp_pd(b, b, _CMP_ORD_Q);
+
+    b = _mm_blendv_pd(a, b, ordered);
+
+    __m128d ab = _mm_max_pd(a, b);
+    __m128d ba = _mm_max_pd(b, a);
+
+    return _mm_and_pd(ab, ba);
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_double(const double* data,
+                                           size_t len,
+                                           double* out) {
+    size_t i = 0u;
+    double max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    __m256d vmax = _mm256_set1_pd(-INFINITY);
+
+    /* Process 4 elements per iteration. */
+    for (; len - i >= 4u; i += 4u) {
+        __m256d v = _mm256_loadu_pd(data + i);
+
+        vmax = simd_max_pd_avx(vmax, v);
+    }
+
+    /* Fold the 256-bit accumulator into 128 bits. */
+    __m128d lo = _mm256_castpd256_pd128(vmax);
+    __m128d hi = _mm256_extractf128_pd(vmax, 1);
+
+    __m128d max128 = simd_max_pd_avx_128(lo, hi);
+
+    /* Process one additional 128-bit vector if available. */
+    if (len - i >= 2u) {
+        __m128d v = _mm_loadu_pd(data + i);
+
+        max128 = simd_max_pd_avx_128(max128, v);
+        i += 2u;
+    }
+
+    /* Horizontal maximum reduction. */
+    max128 = simd_max_pd_avx_128(
+        max128,
+        _mm_shuffle_pd(max128, max128, 0x1));
+
+    double vec_max = _mm_cvtsd_f64(max128);
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0 && max_val == 0.0 &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    if (max_val == INFINITY) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+    /* Process remaining elements. */
+    for (; i < len; i++) {
+        double v = data[i];
+
+        if (isnan(v)) continue;
+
+        if (v > max_val ||
+            (v == 0.0 && max_val == 0.0 && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX2_DOUBLE_INL */

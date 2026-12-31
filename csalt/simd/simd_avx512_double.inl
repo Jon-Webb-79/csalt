@@ -261,6 +261,91 @@ static inline error_code_t simd_min_double(const double* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes a packed double-precision maximum across 512 bits.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero.
+ *
+ * Requires AVX512F.
+ */
+static inline __m512d simd_max_pd_avx512(__m512d a, __m512d b) {
+    __mmask8 ordered = _mm512_cmp_pd_mask(b, b, _CMP_ORD_Q);
+
+    /* Replace NaN elements with the corresponding accumulator. */
+    b = _mm512_mask_mov_pd(a, ordered, b);
+
+    __m512d ab = _mm512_max_pd(a, b);
+    __m512d ba = _mm512_max_pd(b, a);
+
+    /* Use integer bitwise AND to avoid requiring AVX512DQ. */
+    return _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(ab),
+            _mm512_castpd_si512(ba)));
+}
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_double(const double* data,
+                                           size_t len,
+                                           double* out) {
+    size_t i = 0u;
+    double max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    const __m512d min_vec = _mm512_set1_pd(-INFINITY);
+    __m512d vmax = min_vec;
+
+    /* Process 8 elements per iteration. */
+    for (; len - i >= 8u; i += 8u) {
+        __m512d v = _mm512_loadu_pd(data + i);
+
+        vmax = simd_max_pd_avx512(vmax, v);
+    }
+
+    /* Process remaining elements using a masked load. */
+    size_t remaining = len - i;
+
+    if (remaining > 0u) {
+        __mmask8 mask = (__mmask8)(
+            (UINT32_C(1) << remaining) - UINT32_C(1));
+
+        /* Inactive lanes must contain negative infinity. */
+        __m512d v = _mm512_mask_loadu_pd(
+            min_vec,
+            mask,
+            data + i);
+
+        vmax = simd_max_pd_avx512(vmax, v);
+    }
+
+    /* Identify positive-zero lanes before horizontal reduction. */
+    __mmask8 positive_zero = _mm512_cmpeq_epi64_mask(
+        _mm512_castpd_si512(vmax),
+        _mm512_setzero_si512());
+
+    /* Horizontal maximum reduction. */
+    double vec_max = _mm512_reduce_max_pd(vmax);
+
+    /* Resolve signed-zero ties independently of reduction order. */
+    if (vec_max == 0.0 && positive_zero != 0u) {
+        vec_max = 0.0;
+    }
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0 && max_val == 0.0 &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_DOUBLE_INL */

@@ -353,6 +353,19 @@ error_code_t min_double_tensor(const double_tensor_t* t, double* value) {
     *value = INFINITY;
     return simd_min_double((const double*)t->base->data, t->base->len, value);
 }
+// --------------------------------------------------------------------------------
+
+error_code_t max_double_tensor(const double_tensor_t* t, double* value) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)            return NULL_POINTER;
+    if (t->base->data == NULL)      return EMPTY;
+    if (t->base->len == 0u)         return EMPTY;
+
+    *value = -INFINITY;
+    return simd_max_double((const double*)t->base->data,
+                           t->base->len,
+                           value);
+}
 // ================================================================================
 // ================================================================================
 // eof

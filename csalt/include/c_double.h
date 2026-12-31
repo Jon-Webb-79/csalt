@@ -964,6 +964,112 @@ bool double_tensors_equal(const double_tensor_t* one,
  * @endcode
  */
 error_code_t min_double_tensor(const double_tensor_t* t, double* value);
+// --------------------------------------------------------------------------------
+
+/**
+ * @brief Computes the maximum value of a double tensor.
+ *
+ * Searches all populated elements of the tensor and returns the
+ * largest double-precision floating-point value through the
+ * output pointer.
+ *
+ * This function supports both ARRAY_STRUCT and TENSOR_STRUCT modes.
+ * For multidimensional tensors, the maximum is computed across all
+ * elements regardless of the dimensionality or shape of the tensor.
+ * For dynamically allocated arrays, only populated elements are
+ * considered, not unused allocated capacity.
+ *
+ * The implementation utilizes architecture-specific SIMD instructions
+ * when supported by the target processor, with a scalar fallback
+ * otherwise. The appropriate implementation is selected at compile
+ * time.
+ *
+ * NaN (Not a Number) values are ignored when computing the maximum.
+ * If all populated elements are NaN, negative infinity (-INFINITY)
+ * is returned with a status of NO_ERROR.
+ *
+ * Positive and negative infinity are treated as valid floating-point
+ * values. The function may terminate early if positive infinity
+ * (INFINITY) is encountered, since no larger value can be represented.
+ *
+ * When positive and negative zero are both present and zero is the
+ * maximum value, positive zero is returned. If negative zero is the
+ * maximum value and positive zero is not present, negative zero
+ * is returned.
+ *
+ * The tensor is not modified, and no additional memory is allocated.
+ * The initial value of the output variable does not influence the
+ * result. If an error occurs, the output variable remains unchanged.
+ *
+ * @param[in] t Pointer to the double tensor to be evaluated.
+ * @param[out] value Pointer to a double variable in which the
+ *                   maximum value will be stored.
+ *
+ * @return error_code_t indicating the status of the operation.
+ *
+ * @retval NO_ERROR The maximum value was successfully computed.
+ * @retval NULL_POINTER The tensor pointer, underlying base tensor
+ *                      pointer, or output pointer is NULL.
+ * @retval EMPTY The tensor contains no populated elements or its
+ *               underlying data pointer is NULL.
+ *
+ * @note The maximum is computed using double-precision floating-point
+ *       comparisons over the range -INFINITY to INFINITY.
+ * @note NaN values are ignored. A tensor containing exclusively NaN
+ *       values returns -INFINITY rather than an error.
+ * @note Positive zero takes precedence over negative zero when
+ *       both are present and zero is the maximum value.
+ * @note The output pointer must not alias the tensor's data storage.
+ * @note This function does not modify errno.
+ * @note Floating-point exception flags may be raised when processing
+ *       signaling NaN values.
+ *
+ * @warning Compiler optimizations that disregard NaN, infinity,
+ *          or signed-zero semantics, such as -ffast-math and -Ofast,
+ *          may produce results inconsistent with this specification.
+ * @warning Subnormal value handling depends on the target architecture
+ *          and the active floating-point environment.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of populated elements in the tensor.
+ * SIMD acceleration may reduce the number of comparison instructions.
+ *
+ * @par Space Complexity
+ * O(1), since no additional dynamic memory is allocated.
+ *
+ * @par Example
+ * @code
+ * #include <math.h>
+ * #include <stdio.h>
+ *
+ * allocator_vtable_t alloc = heap_allocator();
+ * double_tensor_expect_t result = init_double_array(6u, false, alloc);
+ *
+ * if (result.has_value) {
+ *     double_tensor_t* arr = result.u.value;
+ *
+ *     push_back_double_array(arr, -15.125);
+ *     push_back_double_array(arr, -10.0625);
+ *     push_back_double_array(arr, NAN);
+ *     push_back_double_array(arr, -80.75);
+ *     push_back_double_array(arr, -5.03125);
+ *     push_back_double_array(arr, -7.25);
+ *
+ *     double max_val;
+ *
+ *     if (max_double_tensor(arr, &max_val) == NO_ERROR) {
+ *         printf("Maximum: %.5f\n", max_val);
+ *     }
+ *
+ *     return_double_tensor(arr);
+ * }
+ *
+ * // Expected output: Maximum: -5.03125
+ * @endcode
+ *
+ * @see min_double_tensor
+ */
+error_code_t max_double_tensor(const double_tensor_t* t, double* value);
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

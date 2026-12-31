@@ -129,6 +129,87 @@ static inline error_code_t simd_min_double(const double* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+#if defined(__aarch64__)
+
+/**
+ * @brief Computes a packed double-precision maximum using NEON.
+ *
+ * Ignores NaN values in the second operand and prefers positive
+ * zero over negative zero.
+ */
+static inline float64x2_t simd_max_pd_neon(float64x2_t a,
+                                          float64x2_t b) {
+    /* NaN values do not compare equal to themselves. */
+    uint64x2_t ordered = vceqq_f64(b, b);
+
+    /* Replace NaN elements with the corresponding accumulator. */
+    b = vbslq_f64(ordered, b, a);
+
+    return vmaxnmq_f64(a, b);
+}
+
+#endif
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_double(const double* data,
+                                           size_t len,
+                                           double* out) {
+    size_t i = 0u;
+    double max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+#if defined(__aarch64__)
+
+    float64x2_t vmax = vdupq_n_f64(-INFINITY);
+
+    /* Process 2 elements per iteration. */
+    for (; len - i >= 2u; i += 2u) {
+        float64x2_t v = vld1q_f64(data + i);
+
+        vmax = simd_max_pd_neon(vmax, v);
+    }
+
+    /* Horizontal maximum-number reduction. */
+    double vec_max = vmaxnmvq_f64(vmax);
+
+    if (vec_max > max_val ||
+        (vec_max == 0.0 && max_val == 0.0 &&
+         !signbit(vec_max))) {
+        max_val = vec_max;
+    }
+
+    if (max_val == INFINITY) {
+        *out = max_val;
+        return NO_ERROR;
+    }
+
+#endif
+
+    /*
+     * Process remaining elements on AArch64.
+     * Process all elements on ARMv7.
+     */
+    for (; i < len; i++) {
+        double v = data[i];
+
+        if (isnan(v)) continue;
+
+        if (v > max_val ||
+            (v == 0.0 && max_val == 0.0 && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) break;
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_DOUBLE_INL */

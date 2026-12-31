@@ -39685,6 +39685,1348 @@ static void test_min_double_tensor_descending_ramp(void** state) {
  
     return_double_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — null/guard
+// ================================================================================
+// ================================================================================
+
+/** NULL tensor must return NULL_POINTER. */
+static void test_max_double_tensor_null_tensor(void** state) {
+    (void)state;
+    double val = 99.0;
+
+    assert_int_equal(max_double_tensor(NULL, &val), NULL_POINTER);
+    assert_true(val == 99.0);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NULL value pointer must return NULL_POINTER. */
+static void test_max_double_tensor_null_value(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array_filled(3u, 10.5);
+    assert_non_null(arr);
+
+    assert_int_equal(max_double_tensor(arr, NULL), NULL_POINTER);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Empty array (len == 0) must return EMPTY. */
+static void test_max_double_tensor_empty(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(4u, false);
+    assert_non_null(arr);
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), EMPTY);
+    assert_true(val == 99.0);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — single element
+// ================================================================================
+// ================================================================================
+
+/** Single positive element must return that element. */
+static void test_max_double_tensor_single_element(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, 42.5);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 42.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single negative element must return that element. */
+static void test_max_double_tensor_single_negative(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -42.5);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -42.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Single-element array containing positive infinity. */
+static void test_max_double_tensor_single_infinity(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, INFINITY);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — maximum at various positions
+// ================================================================================
+// ================================================================================
+
+/** Maximum at the front of the array. */
+static void test_max_double_tensor_max_at_front(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, 200.5);
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, 30.75);
+    push_back_double_array(arr, -50.5);
+    push_back_double_array(arr, 100.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 200.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum at the back of the array. */
+static void test_max_double_tensor_max_at_back(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, 30.75);
+    push_back_double_array(arr, -50.5);
+    push_back_double_array(arr, 100.25);
+    push_back_double_array(arr, 200.5);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 200.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Maximum in the middle of the array. */
+static void test_max_double_tensor_max_at_middle(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, 30.75);
+    push_back_double_array(arr, 200.5);
+    push_back_double_array(arr, -50.5);
+    push_back_double_array(arr, 100.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 200.5);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — all identical
+// ================================================================================
+// ================================================================================
+
+/** All identical positive elements must return that value. */
+static void test_max_double_tensor_all_identical(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, 77.5);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 77.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All identical negative elements must return that value. */
+static void test_max_double_tensor_all_identical_negative(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, -77.5);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -77.5);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — boundary values
+// ================================================================================
+// ================================================================================
+
+/** All DBL_MAX must return DBL_MAX. */
+static void test_max_double_tensor_all_max(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, DBL_MAX);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == DBL_MAX);
+    assert_true(isfinite(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All -DBL_MAX must return -DBL_MAX. */
+static void test_max_double_tensor_all_min(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, -DBL_MAX);
+    }
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -DBL_MAX);
+    assert_true(isfinite(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All positive infinity must return positive infinity. */
+static void test_max_double_tensor_all_positive_infinity(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, INFINITY);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * All negative infinity must return negative infinity.
+ *
+ * Detects incorrect accumulator initialization to -DBL_MAX
+ * rather than -INFINITY.
+ */
+static void test_max_double_tensor_all_negative_infinity(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, -INFINITY);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_true(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Negative infinity must not override finite values. */
+static void test_max_double_tensor_negative_infinity_with_finite(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -INFINITY);
+    push_back_double_array(arr, -DBL_MAX);
+    push_back_double_array(arr, -42.5);
+    push_back_double_array(arr, -INFINITY);
+    push_back_double_array(arr, -100.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -42.5);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — early-exit (INFINITY) at various positions
+// ================================================================================
+// ================================================================================
+
+/** Positive infinity at the front of the array. */
+static void test_max_double_tensor_infinity_at_front(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, INFINITY);
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, 50.5);
+    push_back_double_array(arr, DBL_MAX);
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive infinity in the middle of the array. */
+static void test_max_double_tensor_infinity_at_middle(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, DBL_MAX);
+    push_back_double_array(arr, INFINITY);
+    push_back_double_array(arr, -50.5);
+    push_back_double_array(arr, 100.25);
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive infinity at the back of the array. */
+static void test_max_double_tensor_infinity_at_back(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, 30.75);
+    push_back_double_array(arr, -50.5);
+    push_back_double_array(arr, DBL_MAX);
+    push_back_double_array(arr, INFINITY);
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — large buffers (SIMD main-loop)
+// ================================================================================
+// ================================================================================
+
+/**
+ * 1024 elements: exercises the full SIMD main-loop.
+ * Maximum placed near the end.
+ */
+static void test_max_double_tensor_large_max_near_end(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 1020u, DBL_MAX);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == DBL_MAX);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 1024 identical negative elements.
+ * Verifies SIMD accumulation and horizontal reduction.
+ */
+static void test_max_double_tensor_large_all_identical(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_double_array(arr, -160.25);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -160.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** 1024 elements with positive infinity at the front. */
+static void test_max_double_tensor_large_infinity_at_front(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1024u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 0u, INFINITY);
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — SIMD-width boundary lengths
+// ================================================================================
+// ================================================================================
+
+/** Exactly 2 elements — one full SSE2/NEON vector. */
+static void test_max_double_tensor_len_2(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(4u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 2u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 1u, -8.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -8.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** 3 elements — one full SSE2/NEON vector + 1 tail element. */
+static void test_max_double_tensor_len_3_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(4u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 3u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 2u, -8.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -8.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Exactly 4 elements — one full AVX/AVX2 vector. */
+static void test_max_double_tensor_len_4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(8u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 4u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 3u, -6.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -6.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** 5 elements — one full AVX/AVX2 vector + 1 tail element. */
+static void test_max_double_tensor_len_5_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(8u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 5u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 4u, -6.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -6.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Exactly 8 elements — one full AVX512 vector. */
+static void test_max_double_tensor_len_8(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(12u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 7u, -7.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -7.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 9 elements — one full AVX512 vector + 1 tail element.
+ *
+ * Verifies that inactive lanes in masked loads do not
+ * introduce an artificial maximum of zero.
+ */
+static void test_max_double_tensor_len_9_max_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(12u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 8u, -7.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -7.25);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — TENSOR_STRUCT (N-D) mode
+// ================================================================================
+// ================================================================================
+
+/**
+ * 4x4 matrix (TENSOR_STRUCT mode).
+ * Maximum must scan all 16 elements.
+ */
+static void test_max_double_tensor_nd_4x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 4u, 4u };
+    double_tensor_expect_t r = init_double_tensor(2u, shape, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* mat = r.u.value;
+
+    for (size_t i = 0u; i < 16u; i++) {
+        set_double_tensor_index(mat, i, -100.5 + (double)i);
+    }
+
+    /* Place maximum at (2, 3) = flat index 11. */
+    size_t idx[] = { 2u, 3u };
+    set_double_tensor_nd_index(mat, idx, -8.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(mat, &val), NO_ERROR);
+    assert_true(val == -8.25);
+
+    return_double_tensor(mat);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * 3-D tensor (2x3x4 = 24 elements).
+ * Maximum placed deep inside the third dimension.
+ */
+static void test_max_double_tensor_nd_2x3x4(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    size_t shape[] = { 2u, 3u, 4u };
+    double_tensor_expect_t r = init_double_tensor(3u, shape, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* t = r.u.value;
+
+    for (size_t i = 0u; i < 24u; i++) {
+        set_double_tensor_index(t, i, -100.5);
+    }
+
+    /* Place maximum at (1, 2, 1) = flat index 21. */
+    size_t idx[] = { 1u, 2u, 1u };
+    set_double_tensor_nd_index(t, idx, -14.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(t, &val), NO_ERROR);
+    assert_true(val == -14.25);
+
+    return_double_tensor(t);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — ascending ramp (monotonically increasing)
+// ================================================================================
+// ================================================================================
+
+/**
+ * Ascending ramp: maximum is always the last element.
+ *
+ * Traverses negative and positive values using an exactly
+ * representable floating-point increment.
+ */
+static void test_max_double_tensor_ascending_ramp(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(260u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 250u; i++) {
+        push_back_double_array(arr, -62.5 + (double)i * 0.5);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 62.0);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — signed floating-point comparisons
+// ================================================================================
+// ================================================================================
+
+/**
+ * Array containing exclusively negative values.
+ *
+ * Verifies that accumulator initialization, horizontal
+ * reduction, and masked tail processing do not introduce
+ * an artificial maximum of zero.
+ *
+ * Also verifies that the initial output value is ignored.
+ */
+static void test_max_double_tensor_all_negative(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 512u, -0.25);
+
+    double val = INFINITY;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == -0.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Array containing negative, zero, and positive values. */
+static void test_max_double_tensor_mixed_sign(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(128u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    const double values[] = {
+        -DBL_MAX,
+        -1000.5,
+        -100.25,
+        -1.5,
+        -0.5,
+        0.0,
+        0.5,
+        1.5,
+        100.25,
+        1000.5,
+        DBL_MAX
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_double_array(arr, values[i % count]);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == DBL_MAX);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — NaN handling
+// ================================================================================
+// ================================================================================
+
+/** NaN at the front must be ignored. */
+static void test_max_double_tensor_nan_at_front(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, NAN);
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, -5.5);
+    push_back_double_array(arr, -30.75);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NaN in the middle must be ignored. */
+static void test_max_double_tensor_nan_at_middle(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, -5.5);
+    push_back_double_array(arr, NAN);
+    push_back_double_array(arr, -30.75);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** NaN at the back must be ignored. */
+static void test_max_double_tensor_nan_at_back(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -10.25);
+    push_back_double_array(arr, -5.5);
+    push_back_double_array(arr, -30.75);
+    push_back_double_array(arr, NAN);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * NaN in the final element of a 9-element array.
+ *
+ * Exercises scalar and masked SIMD tail processing.
+ */
+static void test_max_double_tensor_nan_in_tail(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(12u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_double_array(arr, -100.5);
+    }
+
+    set_double_tensor_index(arr, 7u, -5.5);
+    push_back_double_array(arr, NAN);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -5.5);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * All NaN values must return negative infinity.
+ *
+ * Verifies the documented all-NaN behavior.
+ */
+static void test_max_double_tensor_all_nan(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(1100u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 1027u; i++) {
+        push_back_double_array(arr, NAN);
+    }
+
+    double val = 99.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(isinf(val));
+    assert_true(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Repeated NaN and finite-value pattern.
+ *
+ * Verifies that NaN values do not overwrite previously
+ * accumulated maximum values within SIMD lanes.
+ */
+static void test_max_double_tensor_repeated_nan(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(128u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    const double values[] = {
+        NAN,
+        -100.5,
+        NAN,
+        -50.25,
+        -10.5,
+        NAN,
+        -25.75,
+        NAN
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_double_array(arr, values[i % count]);
+    }
+
+    /* Place a unique maximum in the first SIMD vector. */
+    set_double_tensor_index(arr, 0u, -0.25);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(val == -0.25);
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive infinity must take precedence over NaN. */
+static void test_max_double_tensor_nan_with_infinity(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(12u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, NAN);
+    }
+
+    set_double_tensor_index(arr, 3u, INFINITY);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_false(isnan(val));
+    assert_true(isinf(val));
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — signed-zero handling
+// ================================================================================
+// ================================================================================
+
+/** All positive zero must return positive zero. */
+static void test_max_double_tensor_all_positive_zero(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, 0.0);
+    }
+
+    double val = -0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** All negative zero must return negative zero. */
+static void test_max_double_tensor_all_negative_zero(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 9u; i++) {
+        push_back_double_array(arr, -0.0);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_true(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Mixed positive and negative zero must return positive zero. */
+static void test_max_double_tensor_mixed_zero(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(128u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_double_array(
+            arr, (i % 2u == 0u) ? -0.0 : 0.0);
+    }
+
+    double val = -0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Negative zero followed by positive zero. */
+static void test_max_double_tensor_negative_then_positive_zero(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(20u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 16u; i++) {
+        push_back_double_array(arr, -0.0);
+    }
+
+    set_double_tensor_index(arr, 15u, 0.0);
+
+    double val = -0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/** Positive zero followed by negative zero. */
+static void test_max_double_tensor_positive_then_negative_zero(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(20u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, 0.0);
+
+    for (size_t i = 1u; i < 16u; i++) {
+        push_back_double_array(arr, -0.0);
+    }
+
+    double val = -0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Positive zero in the tail must override negative zero
+ * accumulated during SIMD processing.
+ */
+static void test_max_double_tensor_positive_zero_in_tail(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_double_array(arr, -0.0);
+    }
+
+    push_back_double_array(arr, 0.0);
+
+    double val = -0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Negative zero in the tail must not override positive zero
+ * accumulated during SIMD processing.
+ */
+static void test_max_double_tensor_negative_zero_in_tail(void** state) {
+    (void)state;
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_double_array(arr, 0.0);
+    }
+
+    push_back_double_array(arr, -0.0);
+
+    double val = -0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == 0.0);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — subnormal floating-point values
+// ================================================================================
+// ================================================================================
+
+#if defined(DBL_TRUE_MIN)
+
+/**
+ * Determines whether the current execution environment
+ * supports gradual underflow for scalar double operations.
+ */
+static bool _double_max_supports_subnormals(void) {
+    volatile double normal = DBL_MIN;
+    volatile double half = 0.5;
+    volatile double subnormal = normal * half;
+    volatile double smallest = DBL_TRUE_MIN;
+
+    return subnormal > 0.0 &&
+           subnormal < normal &&
+           smallest > 0.0;
+}
+
+#endif
+
+// --------------------------------------------------------------------------------
+
+/** Positive subnormal values must retain their ordering. */
+static void test_max_double_tensor_positive_subnormal(void** state) {
+    (void)state;
+
+#if defined(DBL_TRUE_MIN)
+
+    if (!_double_max_supports_subnormals()) {
+        skip();
+        return;
+    }
+
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    const double expected = DBL_TRUE_MIN * 8.0;
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_double_array(arr, DBL_TRUE_MIN);
+    }
+
+    set_double_tensor_index(arr, 7u, expected);
+    push_back_double_array(arr, 0.0);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(fpclassify(val) == FP_SUBNORMAL);
+    assert_true(val == expected);
+    assert_false(signbit(val));
+
+    return_double_tensor(arr);
+
+#else
+
+    skip();
+
+#endif
+}
+
+// --------------------------------------------------------------------------------
+
+/**
+ * Negative subnormal values must retain their ordering.
+ *
+ * Detects inappropriate conversion of negative subnormal
+ * values to zero.
+ */
+static void test_max_double_tensor_negative_subnormal(void** state) {
+    (void)state;
+
+#if defined(DBL_TRUE_MIN)
+
+    if (!_double_max_supports_subnormals()) {
+        skip();
+        return;
+    }
+
+    double_tensor_t* arr = _make_double_array(12u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 8u; i++) {
+        push_back_double_array(arr, -DBL_TRUE_MIN * 8.0);
+    }
+
+    set_double_tensor_index(arr, 7u, -DBL_TRUE_MIN);
+    push_back_double_array(arr, -DBL_MIN);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(fpclassify(val) == FP_SUBNORMAL);
+    assert_true(val == -DBL_TRUE_MIN);
+    assert_true(signbit(val));
+
+    return_double_tensor(arr);
+
+#else
+
+    skip();
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+// ================================================================================
+// ================================================================================
+// max_double_tensor — double-precision-specific tests
+// ================================================================================
+// ================================================================================
+
+/**
+ * Closely spaced double-precision values must retain
+ * their numerical ordering.
+ *
+ * Detects accidental conversion to single precision
+ * during SIMD accumulation or horizontal reduction.
+ */
+static void test_max_double_tensor_precision_preservation(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(128u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    const double expected = 1.0 + 8.0 * DBL_EPSILON;
+
+    const double values[] = {
+        1.0,
+        1.0 + DBL_EPSILON,
+        1.0 + 2.0 * DBL_EPSILON,
+        1.0 + 3.0 * DBL_EPSILON,
+        1.0 + 4.0 * DBL_EPSILON,
+        1.0 + 5.0 * DBL_EPSILON,
+        1.0 + 6.0 * DBL_EPSILON,
+        1.0 + 7.0 * DBL_EPSILON
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_double_array(arr, values[i % count]);
+    }
+
+    /* Place a unique maximum inside a full SIMD vector. */
+    set_double_tensor_index(arr, 63u, expected);
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(val == expected);
+    assert_true(val > 1.0);
+
+    return_double_tensor(arr);
+}
+// -------------------------------------------------------------------------------- 
+
+/**
+ * Finite double-precision values outside the representable
+ * single-precision range must retain their ordering.
+ *
+ * Detects accidental conversion to single precision
+ * during SIMD accumulation or horizontal reduction.
+ */
+static void test_max_double_tensor_extended_range(void** state) {
+    (void)state;
+    allocator_vtable_t alloc = heap_allocator();
+    double_tensor_expect_t r = init_double_array(128u, false, alloc);
+    assert_true(r.has_value);
+    double_tensor_t* arr = r.u.value;
+
+    const double values[] = {
+        -1.0e300,
+        -1.0e200,
+        -1.0e100,
+        0.0,
+        1.0e100,
+        5.0e200,
+        1.0e250,
+        1.0e300
+    };
+
+    const size_t count = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < 128u; i++) {
+        push_back_double_array(arr, values[i % count]);
+    }
+
+    double val = 0.0;
+    assert_int_equal(max_double_tensor(arr, &val), NO_ERROR);
+    assert_true(isfinite(val));
+    assert_true(val == 1.0e300);
+    assert_true(val > (double)FLT_MAX);
+
+    return_double_tensor(arr);
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -39966,6 +41308,87 @@ const struct CMUnitTest test_double_tensor[] = {
     cmocka_unit_test(test_min_double_tensor_nd_4x4),
     cmocka_unit_test(test_min_double_tensor_nd_2x3x4),
     cmocka_unit_test(test_min_double_tensor_nd_4x4_with_nan),
+
+    /* max_double_tensor — null/guard */
+    cmocka_unit_test(test_max_double_tensor_null_tensor),
+    cmocka_unit_test(test_max_double_tensor_null_value),
+    cmocka_unit_test(test_max_double_tensor_empty),
+
+    /* max_double_tensor — single element */
+    cmocka_unit_test(test_max_double_tensor_single_element),
+    cmocka_unit_test(test_max_double_tensor_single_negative),
+    cmocka_unit_test(test_max_double_tensor_single_infinity),
+
+    /* max_double_tensor — max at various positions */
+    cmocka_unit_test(test_max_double_tensor_max_at_front),
+    cmocka_unit_test(test_max_double_tensor_max_at_back),
+    cmocka_unit_test(test_max_double_tensor_max_at_middle),
+
+    /* max_double_tensor — all identical */
+    cmocka_unit_test(test_max_double_tensor_all_identical),
+    cmocka_unit_test(test_max_double_tensor_all_identical_negative),
+
+    /* max_double_tensor — boundary values */
+    cmocka_unit_test(test_max_double_tensor_all_max),
+    cmocka_unit_test(test_max_double_tensor_all_min),
+    cmocka_unit_test(test_max_double_tensor_all_positive_infinity),
+    cmocka_unit_test(test_max_double_tensor_all_negative_infinity),
+    cmocka_unit_test(test_max_double_tensor_negative_infinity_with_finite),
+
+    /* max_double_tensor — early-exit at various positions */
+    cmocka_unit_test(test_max_double_tensor_infinity_at_front),
+    cmocka_unit_test(test_max_double_tensor_infinity_at_middle),
+    cmocka_unit_test(test_max_double_tensor_infinity_at_back),
+
+    /* max_double_tensor — large buffers (SIMD main-loop) */
+    cmocka_unit_test(test_max_double_tensor_large_max_near_end),
+    cmocka_unit_test(test_max_double_tensor_large_all_identical),
+    cmocka_unit_test(test_max_double_tensor_large_infinity_at_front),
+
+    /* max_double_tensor — SIMD-width boundary lengths */
+    cmocka_unit_test(test_max_double_tensor_len_2),
+    cmocka_unit_test(test_max_double_tensor_len_3_max_in_tail),
+    cmocka_unit_test(test_max_double_tensor_len_4),
+    cmocka_unit_test(test_max_double_tensor_len_5_max_in_tail),
+    cmocka_unit_test(test_max_double_tensor_len_8),
+    cmocka_unit_test(test_max_double_tensor_len_9_max_in_tail),
+
+    /* max_double_tensor — TENSOR_STRUCT (N-D) mode */
+    cmocka_unit_test(test_max_double_tensor_nd_4x4),
+    cmocka_unit_test(test_max_double_tensor_nd_2x3x4),
+
+    /* max_double_tensor — ascending ramp */
+    cmocka_unit_test(test_max_double_tensor_ascending_ramp),
+
+    /* max_double_tensor — signed floating-point comparisons */
+    cmocka_unit_test(test_max_double_tensor_all_negative),
+    cmocka_unit_test(test_max_double_tensor_mixed_sign),
+
+    /* max_double_tensor — NaN handling */
+    cmocka_unit_test(test_max_double_tensor_nan_at_front),
+    cmocka_unit_test(test_max_double_tensor_nan_at_middle),
+    cmocka_unit_test(test_max_double_tensor_nan_at_back),
+    cmocka_unit_test(test_max_double_tensor_nan_in_tail),
+    cmocka_unit_test(test_max_double_tensor_all_nan),
+    cmocka_unit_test(test_max_double_tensor_repeated_nan),
+    cmocka_unit_test(test_max_double_tensor_nan_with_infinity),
+
+    /* max_double_tensor — signed-zero handling */
+    cmocka_unit_test(test_max_double_tensor_all_positive_zero),
+    cmocka_unit_test(test_max_double_tensor_all_negative_zero),
+    cmocka_unit_test(test_max_double_tensor_mixed_zero),
+    cmocka_unit_test(test_max_double_tensor_negative_then_positive_zero),
+    cmocka_unit_test(test_max_double_tensor_positive_then_negative_zero),
+    cmocka_unit_test(test_max_double_tensor_positive_zero_in_tail),
+    cmocka_unit_test(test_max_double_tensor_negative_zero_in_tail),
+
+    /* max_double_tensor — subnormal floating-point values */
+    cmocka_unit_test(test_max_double_tensor_positive_subnormal),
+    cmocka_unit_test(test_max_double_tensor_negative_subnormal),
+
+    /* max_double_tensor — double-precision-specific tests */
+    cmocka_unit_test(test_max_double_tensor_precision_preservation),
+    cmocka_unit_test(test_max_double_tensor_extended_range),
 
 };
 

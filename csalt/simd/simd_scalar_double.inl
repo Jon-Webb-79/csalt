@@ -86,6 +86,37 @@ static inline error_code_t simd_min_double(const double* data,
     *out = cur_min;
     return NO_ERROR;
 }
+
+// --------------------------------------------------------------------------------
+
+static inline error_code_t simd_max_double(const double* data,
+                                           size_t len,
+                                           double* out) {
+    double max_val = *out;
+
+    if (max_val == INFINITY) return NO_ERROR;
+
+    for (size_t i = 0u; i < len; i++) {
+        double v = data[i];
+
+        /* Ignore NaN values. */
+        if (isnan(v)) continue;
+
+        /* Prefer positive zero over negative zero. */
+        if (v > max_val ||
+            (v == 0.0 && max_val == 0.0 && !signbit(v))) {
+            max_val = v;
+
+            if (max_val == INFINITY) {
+                *out = max_val;
+                return NO_ERROR;
+            }
+        }
+    }
+
+    *out = max_val;
+    return NO_ERROR;
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_DOUBLE_INL */
