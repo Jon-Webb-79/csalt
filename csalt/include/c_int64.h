@@ -1201,6 +1201,245 @@ static inline error_code_t get_int64_tensor_nd_index(const int64_tensor_t* t,
  * @see min_int64_tensor
  */
 error_code_t max_int64_tensor(const int64_tensor_t* t, int64_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the sum of all elements in a signed 64-bit tensor.
+ *
+ * Computes the exact mathematical sum of all elements in the specified
+ * tensor. The operation utilizes SIMD acceleration when supported by
+ * the target architecture, with a scalar implementation provided as
+ * a fallback.
+ *
+ * Unlike summation operations involving smaller integer types, signed
+ * 64-bit elements cannot be widened into larger native SIMD integer
+ * accumulator lanes. Consequently, the implementation utilizes a
+ * portable two-word accumulator consisting of two unsigned 64-bit
+ * integers to represent a signed 128-bit intermediate result.
+ *
+ * SIMD implementations maintain independent two-word accumulators
+ * for each vector lane. Unsigned carry propagation and signed input
+ * sign extension are explicitly accounted for during SIMD accumulation,
+ * horizontal reduction, accumulation across SIMD batches, and scalar
+ * remainder processing.
+ *
+ * All accumulator arithmetic is performed using unsigned integer
+ * operations to avoid undefined behavior associated with signed
+ * integer overflow.
+ *
+ * Numerical overflow is determined only after all elements have been
+ * processed. Intermediate mathematical sums may exceed INT64_MAX,
+ * fall below INT64_MIN, or exceed the unsigned 64-bit numerical range
+ * without constituting an error, provided the final mathematical sum
+ * can be represented by an int64_t.
+ *
+ * The implementation does not require compiler-specific 128-bit
+ * integer types such as __int128 or __uint128_t.
+ *
+ * @param[in] t Pointer to the signed 64-bit tensor whose elements
+ *              are to be summed.
+ * @param[out] value Pointer to an int64_t variable in which the
+ *                   computed sum will be stored upon successful
+ *                   completion.
+ *
+ * @return error_code_t Status code indicating the result of the
+ *         operation.
+ *
+ * @retval NO_ERROR The sum was successfully computed and stored
+ *                  in the variable referenced by value.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval NUMERIC_OVERFLOW The final mathematical sum exceeds
+ *                          INT64_MAX or falls below INT64_MIN.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - The final mathematical sum is greater than INT64_MAX.
+ *   - The final mathematical sum is less than INT64_MIN.
+ *
+ * Intermediate partial sums outside the signed 64-bit numerical
+ * range do not independently constitute numerical overflow.
+ * Positive and negative elements are permitted to cancel before
+ * the final numerical range validation is performed.
+ *
+ * @note The tensor is not modified by this operation.
+ * @note If an error is returned, the variable referenced by value
+ *       remains unchanged, provided value is a valid pointer.
+ * @note A sum equal to INT64_MAX or INT64_MIN is valid and does
+ *       not constitute numerical overflow.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       successfully returns a sum of zero.
+ * @note Positive and negative elements may cancel intermediate
+ *       mathematical sums that exceed the signed or unsigned
+ *       64-bit numerical range.
+ * @note Numerical overflow is reported rather than returning a
+ *       wrapped or saturated result.
+ * @note The exact mathematical result and returned error code
+ *       are independent of the selected SIMD architecture and
+ *       the order in which partial sums are combined.
+ * @note Only elements within the logical length of the tensor are
+ *       included in the summation. Unused allocated capacity is
+ *       ignored.
+ * @note SIMD implementations use unaligned memory loads where
+ *       applicable. Special SIMD memory alignment is not required.
+ * @note SIMD instruction selection is determined at compile time
+ *       based on the supported target architecture.
+ * @note The two-word accumulator provides sufficient numerical
+ *       range to represent the exact mathematical sum of any
+ *       valid signed 64-bit tensor on platforms where size_t
+ *       does not exceed 64 bits.
+ * @note This function does not allocate or deallocate dynamic memory.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of elements in the tensor.
+ * SIMD acceleration allows multiple elements to be processed
+ * simultaneously.
+ *
+ * Unlike unsigned integer summation, all elements must be processed
+ * before numerical overflow can be determined because subsequent
+ * elements may cancel an intermediate out-of-range result.
+ *
+ * @par Space Complexity
+ * O(1), as the amount of auxiliary storage is independent of the
+ * number of elements in the tensor.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include <inttypes.h>
+ * #include "c_int64.h"
+ *
+ * int64_tensor_t* t = _make_int64_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_int64_array(t, INT64_C(10000000000));
+ *     push_back_int64_array(t, -INT64_C(5000000000));
+ *     push_back_int64_array(t, INT64_C(2500000000));
+ *     push_back_int64_array(t, -INT64_C(1000000000));
+ *
+ *     int64_t value = 0;
+ *     error_code_t err = sum_int64_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %" PRId64 "\n", value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor sum.\n");
+ *     }
+ *
+ *     return_int64_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 6500000000
+ * @endcode
+ *
+ * @par Numerical Overflow Example
+ * @code{.c}
+ * int64_tensor_t* t = _make_int64_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_int64_array(t, INT64_MAX);
+ *     push_back_int64_array(t, INT64_C(1));
+ *
+ *     int64_t value = INT64_C(123);
+ *     error_code_t err = sum_int64_tensor(t, &value);
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *         printf("Output remains: %" PRId64 "\n", value);
+ *     }
+ *
+ *     return_int64_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Numerical overflow detected.
+ * Output remains: 123
+ * @endcode
+ *
+ * @par Intermediate Overflow and Cancellation Example
+ * The following example demonstrates that an intermediate
+ * mathematical sum exceeding both INT64_MAX and UINT64_MAX
+ * can subsequently cancel to a valid signed 64-bit result.
+ *
+ * @code{.c}
+ * int64_tensor_t* t = _make_int64_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_int64_array(t, INT64_MAX);
+ *     push_back_int64_array(t, INT64_MAX);
+ *     push_back_int64_array(t, INT64_C(2));
+ *     push_back_int64_array(t, INT64_MIN);
+ *     push_back_int64_array(t, INT64_MIN);
+ *
+ *     int64_t value = INT64_C(123);
+ *     error_code_t err = sum_int64_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %" PRId64 "\n", value);
+ *     }
+ *
+ *     return_int64_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 0
+ * @endcode
+ *
+ * @par Numerical Boundary Behavior
+ * The following examples illustrate numerical boundary,
+ * overflow, and cancellation behavior:
+ *
+ * | Tensor Elements                           | Return Code      | Result    |
+ * |-------------------------------------------|------------------|-----------|
+ * | 10, -20, 30                               | NO_ERROR         | 20        |
+ * | -10, -20, -30                             | NO_ERROR         | -60       |
+ * | 0, 0, 0                                   | NO_ERROR         | 0         |
+ * | INT64_MAX                                 | NO_ERROR         | INT64_MAX |
+ * | INT64_MIN                                 | NO_ERROR         | INT64_MIN |
+ * | INT64_MAX, INT64_MIN                      | NO_ERROR         | -1        |
+ * | INT64_MAX - 1, 1                          | NO_ERROR         | INT64_MAX |
+ * | INT64_MIN + 1, -1                         | NO_ERROR         | INT64_MIN |
+ * | INT64_MAX, 1                              | NUMERIC_OVERFLOW | Unchanged |
+ * | INT64_MIN, -1                             | NUMERIC_OVERFLOW | Unchanged |
+ * | INT64_MAX, INT64_MAX                      | NUMERIC_OVERFLOW | Unchanged |
+ * | INT64_MIN, INT64_MIN                      | NUMERIC_OVERFLOW | Unchanged |
+ * | INT64_MAX, 1, -1                          | NO_ERROR         | INT64_MAX |
+ * | INT64_MIN, -1, 1                          | NO_ERROR         | INT64_MIN |
+ * | INT64_MAX, INT64_MAX, -INT64_MAX          | NO_ERROR         | INT64_MAX |
+ * | INT64_MIN, INT64_MIN, INT64_MAX, 1        | NO_ERROR         | INT64_MIN |
+ * | INT64_MAX, INT64_MAX, 2, INT64_MIN, INT64_MIN | NO_ERROR      | 0         |
+ *
+ * @see min_int64_tensor
+ * @see max_int64_tensor
+ * @see sum_int32_tensor
+ * @see sum_uint32_tensor
+ * @see sum_uint64_tensor
+ * @see push_back_int64_array
+ * @see return_int64_tensor
+ */
+error_code_t sum_int64_tensor(const int64_tensor_t* t,
+                              int64_t* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

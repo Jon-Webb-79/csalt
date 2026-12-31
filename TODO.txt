@@ -1,4 +1,4 @@
-1. sum (int64, float, double, ldouble)
+1. sum (float, double, ldouble)
 2. cumulative_sum
 3. avg
 4. stdev

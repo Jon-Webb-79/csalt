@@ -35702,6 +35702,2501 @@ static void test_max_int64_tensor_upper_bits_precedence(void** state) {
 
     return_int64_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+#if defined(__SIZEOF_INT128__)
+
+static error_code_t _reference_sum_int64(
+    const int64_t* data,
+    size_t len,
+    int64_t* value
+) {
+    __extension__ typedef __int128 reference_int128_t;
+
+    reference_int128_t sum = 0;
+
+    for (size_t i = 0u; i < len; ++i) {
+        sum += (reference_int128_t)data[i];
+    }
+
+    if (sum > (reference_int128_t)INT64_MAX ||
+        sum < (reference_int128_t)INT64_MIN) {
+
+        return NUMERIC_OVERFLOW;
+    }
+
+    *value = (int64_t)sum;
+
+    return NO_ERROR;
+}
+
+#endif
+// ================================================================================
+
+static void _check_sum_int64_tensor(
+    const int64_t* data,
+    size_t len,
+    error_code_t expected_err,
+    int64_t expected_value
+) {
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_int64_array(arr, data[i]);
+    }
+
+    const int64_t sentinel = -INT64_C(123456789012345678);
+    int64_t value = sentinel;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, expected_err);
+
+    if (expected_err == NO_ERROR) {
+        assert_int_equal(value, expected_value);
+    } else {
+        assert_int_equal(value, sentinel);
+    }
+}
+// ================================================================================
+
+static void _check_sum_int64_pattern(size_t len) {
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    int64_t expected = 0;
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = (int64_t)(i % 17u) - INT64_C(10);
+
+        push_back_int64_array(arr, v);
+
+        expected += v;
+    }
+
+    int64_t value = 0;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, expected);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_null_tensor(void** state) {
+    (void)state;
+
+    int64_t value = INT64_C(123);
+
+    assert_int_equal(
+        sum_int64_tensor(NULL, &value),
+        NULL_POINTER
+    );
+
+    assert_int_equal(value, INT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_null_value(void** state) {
+    (void)state;
+
+    int64_tensor_t* arr = _make_int64_array(4u, false);
+    assert_non_null(arr);
+
+    push_back_int64_array(arr, INT64_C(10));
+
+    error_code_t err = sum_int64_tensor(arr, NULL);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NULL_POINTER);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_null_base(void** state) {
+    (void)state;
+
+    int64_tensor_t arr = {0};
+    int64_t value = INT64_C(123);
+
+    assert_int_equal(
+        sum_int64_tensor(&arr, &value),
+        NULL_POINTER
+    );
+
+    assert_int_equal(value, INT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_null_data(void** state) {
+    (void)state;
+
+    int64_tensor_t* arr = _make_int64_array(4u, false);
+    assert_non_null(arr);
+
+    push_back_int64_array(arr, INT64_C(10));
+
+    void* original_data = arr->base->data;
+    arr->base->data = NULL;
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    arr->base->data = original_data;
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_int_equal(value, INT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_empty(void** state) {
+    (void)state;
+
+    int64_tensor_t* arr = _make_int64_array(8u, false);
+    assert_non_null(arr);
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_int_equal(value, INT64_C(123));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_single_positive(void** state) {
+    (void)state;
+
+    const int64_t data[] = {42};
+
+    _check_sum_int64_tensor(data, 1u, NO_ERROR, 42);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_single_negative(void** state) {
+    (void)state;
+
+    const int64_t data[] = {-42};
+
+    _check_sum_int64_tensor(data, 1u, NO_ERROR, -42);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_single_zero(void** state) {
+    (void)state;
+
+    const int64_t data[] = {0};
+
+    _check_sum_int64_tensor(data, 1u, NO_ERROR, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_single_max(void** state) {
+    (void)state;
+
+    const int64_t data[] = {INT64_MAX};
+
+    _check_sum_int64_tensor(data, 1u, NO_ERROR, INT64_MAX);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_single_min(void** state) {
+    (void)state;
+
+    const int64_t data[] = {INT64_MIN};
+
+    _check_sum_int64_tensor(data, 1u, NO_ERROR, INT64_MIN);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_all_zeros(void** state) {
+    (void)state;
+
+    const int64_t data[129] = {0};
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_all_positive(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = INT64_C(5);
+    }
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, 645);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_all_negative(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = -INT64_C(5);
+    }
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, -645);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_ascending(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = (int64_t)i - INT64_C(64);
+    }
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_descending(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = INT64_C(64) - (int64_t)i;
+    }
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_mixed_positive_result(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        100, -50, 25, -10,
+        0, 15, -20, 40,
+        -5
+    };
+
+    _check_sum_int64_tensor(data, 9u, NO_ERROR, 95);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_mixed_negative_result(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        -100, 50, -25, 10,
+        0, -15, 20, -40,
+        5
+    };
+
+    _check_sum_int64_tensor(data, 9u, NO_ERROR, -95);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_mixed_zero_result(void** state) {
+    (void)state;
+
+    int64_t data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (i % 2u == 0u) ? 100 : -100;
+    }
+
+    _check_sum_int64_tensor(data, 128u, NO_ERROR, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_min_max_pair(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MAX
+    };
+
+    _check_sum_int64_tensor(data, 2u, NO_ERROR, -1);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_large_positive_values(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_C(10000000000),
+        INT64_C(20000000000),
+        INT64_C(30000000000)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, INT64_C(60000000000)
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_large_negative_values(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        -INT64_C(10000000000),
+        -INT64_C(20000000000),
+        -INT64_C(30000000000)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, -INT64_C(60000000000)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_exact_max(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX - INT64_C(100),
+        INT64_C(100)
+    };
+
+    _check_sum_int64_tensor(
+        data, 2u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_exact_min(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN + INT64_C(100),
+        -INT64_C(100)
+    };
+
+    _check_sum_int64_tensor(
+        data, 2u, NO_ERROR, INT64_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_exact_max_simd(void** state) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    data[0] = INT64_MAX - INT64_C(100);
+    data[64] = INT64_C(100);
+
+    _check_sum_int64_tensor(
+        data, 128u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_exact_min_simd(void** state) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    data[0] = INT64_MIN + INT64_C(100);
+    data[64] = -INT64_C(100);
+
+    _check_sum_int64_tensor(
+        data, 128u, NO_ERROR, INT64_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_max_with_zeros(void** state) {
+    (void)state;
+
+    int64_t data[129] = {0};
+
+    data[64] = INT64_MAX;
+
+    _check_sum_int64_tensor(
+        data, 129u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_min_with_zeros(void** state) {
+    (void)state;
+
+    int64_t data[129] = {0};
+
+    data[64] = INT64_MIN;
+
+    _check_sum_int64_tensor(
+        data, 129u, NO_ERROR, INT64_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_exact_max_all_bits(void** state) {
+    (void)state;
+
+    int64_t data[63];
+
+    for (size_t i = 0u; i < 63u; ++i) {
+        data[i] = INT64_C(1) << i;
+    }
+
+    _check_sum_int64_tensor(
+        data, 63u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_exact_min_all_bits(void** state) {
+    (void)state;
+
+    int64_t data[64];
+
+    for (size_t i = 0u; i < 63u; ++i) {
+        data[i] = -(INT64_C(1) << i);
+    }
+
+    data[63] = -INT64_C(1);
+
+    _check_sum_int64_tensor(
+        data, 64u, NO_ERROR, INT64_MIN
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_sign_extension(void** state) {
+    (void)state;
+
+    int64_t data[129] = {0};
+
+    data[0] = INT64_MIN;
+    data[1] = INT64_MAX;
+    data[32] = -INT64_C(1);
+    data[64] = -INT64_C(4294967296);
+    data[96] = INT64_C(4294967296);
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, -2);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_lower_word_sign_bit(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    /*
+     * Bit 31 is set, but bit 63 is clear.
+     * These are positive signed 64-bit values.
+     */
+    data[0] = INT64_C(0x0000000080000000);
+    data[1] = INT64_C(0x00000000FFFFFFFF);
+
+    _check_sum_int64_tensor(
+        data, 128u, NO_ERROR,
+        INT64_C(0x000000017FFFFFFF)
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_lower_word_zero(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    /*
+     * Negative values whose lower 32 bits are zero.
+     */
+    data[0] = -INT64_C(4294967296);
+    data[1] = -INT64_C(8589934592);
+
+    _check_sum_int64_tensor(
+        data, 128u, NO_ERROR,
+        -INT64_C(12884901888)
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_alternating_extremes(void** state) {
+    (void)state;
+
+    int64_t data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (i % 2u == 0u)
+            ? INT64_MAX
+            : INT64_MIN;
+    }
+
+    _check_sum_int64_tensor(data, 128u, NO_ERROR, -64);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_one_all_lanes(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = -INT64_C(1);
+    }
+
+    _check_sum_int64_tensor(data, 129u, NO_ERROR, -129);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_vector_boundaries(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_int64_pattern(len);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_batch_boundaries(void** state) {
+    (void)state;
+
+    const size_t batch_vectors = 256u;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        size_t batch = batch_vectors * lanes;
+
+        _check_sum_int64_pattern(batch - 1u);
+        _check_sum_int64_pattern(batch);
+        _check_sum_int64_pattern(batch + 1u);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_multiple_batches(void** state) {
+    (void)state;
+
+    _check_sum_int64_pattern(16384u);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_multiple_batches_with_tail(
+    void** state
+) {
+    (void)state;
+
+    _check_sum_int64_pattern(16385u);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_large_array(void** state) {
+    (void)state;
+
+    _check_sum_int64_pattern(100003u);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_by_one(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_C(1)
+    };
+
+    _check_sum_int64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_by_one(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        -INT64_C(1)
+    };
+
+    _check_sum_int64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_overflow_two_max(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX
+    };
+
+    _check_sum_int64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_overflow_two_min(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN
+    };
+
+    _check_sum_int64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_overflow_all_max(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = INT64_MAX;
+    }
+
+    _check_sum_int64_tensor(
+        data, 129u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_overflow_all_min(void** state) {
+    (void)state;
+
+    int64_t data[129];
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        data[i] = INT64_MIN;
+    }
+
+    _check_sum_int64_tensor(
+        data, 129u, NUMERIC_OVERFLOW, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_128bit(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2)
+    };
+
+    /*
+     * Mathematical sum = 2^64.
+     * Lower accumulator word = 0.
+     * Upper accumulator word = 1.
+     */
+    _check_sum_int64_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_128bit(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN
+    };
+
+    /*
+     * Mathematical sum = -2^64.
+     * Lower accumulator word = 0.
+     * Upper accumulator word = UINT64_MAX.
+     */
+    _check_sum_int64_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_multiple_word_overflow(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2)
+    };
+
+    /*
+     * Mathematical sum = 2^65.
+     */
+    _check_sum_int64_tensor(
+        data, 6u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_multiple_word_overflow(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN
+    };
+
+    /*
+     * Mathematical sum = -2^65.
+     */
+    _check_sum_int64_tensor(
+        data, 4u, NUMERIC_OVERFLOW, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_same_lane(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_C(1);
+
+        _check_sum_int64_tensor(
+            data, 128u, NUMERIC_OVERFLOW, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_same_lane(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        data[0] = INT64_MIN;
+        data[lanes] = -INT64_C(1);
+
+        _check_sum_int64_tensor(
+            data, 128u, NUMERIC_OVERFLOW, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_word_carry_same_lane(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_MAX;
+        data[2u * lanes] = INT64_C(2);
+
+        _check_sum_int64_tensor(
+            data, 128u, NUMERIC_OVERFLOW, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_word_carry_same_lane(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        data[0] = INT64_MIN;
+        data[lanes] = INT64_MIN;
+
+        _check_sum_int64_tensor(
+            data, 128u, NUMERIC_OVERFLOW, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_overflow_each_lane(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        for (size_t lane = 0u; lane < lanes; ++lane) {
+            int64_t data[128] = {0};
+
+            data[lane] = INT64_MAX;
+            data[lane + lanes] = INT64_C(1);
+
+            _check_sum_int64_tensor(
+                data, 128u, NUMERIC_OVERFLOW, 0
+            );
+        }
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_each_lane(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        for (size_t lane = 0u; lane < lanes; ++lane) {
+            int64_t data[128] = {0};
+
+            data[lane] = INT64_MIN;
+            data[lane + lanes] = -INT64_C(1);
+
+            _check_sum_int64_tensor(
+                data, 128u, NUMERIC_OVERFLOW, 0
+            );
+        }
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_horizontal(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    data[0] = INT64_MAX;
+    data[1] = INT64_C(1);
+
+    _check_sum_int64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_horizontal(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    data[0] = INT64_MIN;
+    data[1] = -INT64_C(1);
+
+    _check_sum_int64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_horizontal_word_carry(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    data[0] = INT64_MAX;
+    data[1] = INT64_MAX;
+    data[2] = INT64_C(2);
+
+    _check_sum_int64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_horizontal_word_carry(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128] = {0};
+
+    data[0] = INT64_MIN;
+    data[1] = INT64_MIN;
+
+    _check_sum_int64_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_C(100),
+        -INT64_C(100)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        -INT64_C(100),
+        INT64_C(100)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, INT64_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_multiple_max_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        -INT64_MAX
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_multiple_min_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_C(1)
+    };
+
+    _check_sum_int64_tensor(
+        data, 4u, NO_ERROR, INT64_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_full_cancellation(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        -INT64_MAX,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_C(1)
+    };
+
+    _check_sum_int64_tensor(
+        data, 5u, NO_ERROR, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_128bit_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MIN,
+        INT64_MIN
+    };
+
+    _check_sum_int64_tensor(
+        data, 5u, NO_ERROR, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_128bit_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2)
+    };
+
+    _check_sum_int64_tensor(
+        data, 5u, NO_ERROR, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_128bit_cancellation_max(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX
+    };
+
+    _check_sum_int64_tensor(
+        data, 6u, NO_ERROR, INT64_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_128bit_cancellation_min(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MIN
+    };
+
+    _check_sum_int64_tensor(
+        data, 6u, NO_ERROR, INT64_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_multiple_word_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN
+    };
+
+    /*
+     * Intermediate mathematical sum = 2^65.
+     * Final mathematical sum = 0.
+     */
+    _check_sum_int64_tensor(
+        data, 10u, NO_ERROR, 0
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_multiple_word_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2)
+    };
+
+    /*
+     * Intermediate mathematical sum = -2^65.
+     * Final mathematical sum = 0.
+     */
+    _check_sum_int64_tensor(
+        data, 10u, NO_ERROR, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_128bit_cancellation_positive_result(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MIN,
+        INT64_MIN,
+        INT64_C(12345)
+    };
+
+    _check_sum_int64_tensor(
+        data, 6u, NO_ERROR, INT64_C(12345)
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_128bit_cancellation_negative_result(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        -INT64_C(12345)
+    };
+
+    _check_sum_int64_tensor(
+        data, 6u, NO_ERROR, -INT64_C(12345)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_simd_positive_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[192] = {0};
+
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_MAX;
+        data[2u * lanes] = -INT64_MAX;
+
+        _check_sum_int64_tensor(
+            data, 192u, NO_ERROR, INT64_MAX
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_simd_negative_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[192] = {0};
+
+        data[0] = INT64_MIN;
+        data[lanes] = INT64_MIN;
+        data[2u * lanes] = INT64_MAX;
+        data[3u * lanes] = INT64_C(1);
+
+        _check_sum_int64_tensor(
+            data, 192u, NO_ERROR, INT64_MIN
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_simd_positive_128bit_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[192] = {0};
+
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_MAX;
+        data[2u * lanes] = INT64_C(2);
+        data[3u * lanes] = INT64_MIN;
+        data[4u * lanes] = INT64_MIN;
+
+        _check_sum_int64_tensor(
+            data, 192u, NO_ERROR, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_simd_negative_128bit_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[192] = {0};
+
+        data[0] = INT64_MIN;
+        data[lanes] = INT64_MIN;
+        data[2u * lanes] = INT64_MAX;
+        data[3u * lanes] = INT64_MAX;
+        data[4u * lanes] = INT64_C(2);
+
+        _check_sum_int64_tensor(
+            data, 192u, NO_ERROR, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_simd_full_cancellation(
+    void** state
+) {
+    (void)state;
+
+    int64_t data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (i < 64u)
+            ? INT64_MAX
+            : -INT64_MAX;
+    }
+
+    _check_sum_int64_tensor(
+        data, 128u, NO_ERROR, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_horizontal_128bit_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        /*
+         * Lane 0 accumulates +2^64.
+         */
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_MAX;
+        data[2u * lanes] = INT64_C(2);
+
+        /*
+         * Lane 1 accumulates -2^64.
+         */
+        data[1] = INT64_MIN;
+        data[lanes + 1u] = INT64_MIN;
+
+        _check_sum_int64_tensor(
+            data, 128u, NO_ERROR, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_horizontal_128bit_cancellation_reverse(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        /*
+         * Lane 0 accumulates -2^64.
+         */
+        data[0] = INT64_MIN;
+        data[lanes] = INT64_MIN;
+
+        /*
+         * Lane 1 accumulates +2^64.
+         */
+        data[1] = INT64_MAX;
+        data[lanes + 1u] = INT64_MAX;
+        data[2u * lanes + 1u] = INT64_C(2);
+
+        _check_sum_int64_tensor(
+            data, 128u, NO_ERROR, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_horizontal_cancellation_max(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_MAX;
+        data[1] = -INT64_MAX;
+
+        _check_sum_int64_tensor(
+            data, 128u, NO_ERROR, INT64_MAX
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_horizontal_cancellation_min(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[128] = {0};
+
+        data[0] = INT64_MIN;
+        data[lanes] = INT64_MIN;
+        data[1] = INT64_MAX;
+        data[lanes + 1u] = INT64_C(1);
+
+        _check_sum_int64_tensor(
+            data, 128u, NO_ERROR, INT64_MIN
+        );
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_tail(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[33] = {0};
+
+        data[0] = INT64_MAX;
+        data[lanes] = INT64_C(1);
+
+        _check_sum_int64_tensor(
+            data, lanes + 1u, NUMERIC_OVERFLOW, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_tail(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[33] = {0};
+
+        data[0] = INT64_MIN;
+        data[lanes] = -INT64_C(1);
+
+        _check_sum_int64_tensor(
+            data, lanes + 1u, NUMERIC_OVERFLOW, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_tail_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[33] = {0};
+
+        data[0] = INT64_MAX;
+        data[1] = INT64_C(100);
+        data[lanes] = -INT64_C(100);
+
+        _check_sum_int64_tensor(
+            data, lanes + 1u, NO_ERROR, INT64_MAX
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_tail_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[33] = {0};
+
+        data[0] = INT64_MIN;
+        data[1] = -INT64_C(100);
+        data[lanes] = INT64_C(100);
+
+        _check_sum_int64_tensor(
+            data, lanes + 1u, NO_ERROR, INT64_MIN
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_128bit_tail_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[65] = {0};
+
+        data[0] = INT64_MAX;
+        data[1] = INT64_MAX;
+        data[2] = INT64_C(2);
+        data[3] = INT64_MIN;
+
+        /*
+         * The SIMD portion sums to +2^63.
+         * The scalar remainder reduces it to zero.
+         */
+        data[2u * lanes] = INT64_MIN;
+
+        _check_sum_int64_tensor(
+            data, 2u * lanes + 1u, NO_ERROR, 0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_128bit_tail_cancellation(
+    void** state
+) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        int64_t data[65] = {0};
+
+        data[0] = INT64_MIN;
+        data[1] = INT64_MIN;
+        data[2] = INT64_MAX;
+        data[3] = INT64_C(1);
+
+        /*
+         * The SIMD portion sums to INT64_MIN.
+         * The scalar remainder increases it to -1.
+         */
+        data[2u * lanes] = INT64_MAX;
+
+        _check_sum_int64_tensor(
+            data, 2u * lanes + 1u, NO_ERROR, -1
+        );
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_overflow_between_batches(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = 0;
+
+        if (i == 0u) {
+            v = INT64_MAX;
+        } else if (i == 8192u) {
+            v = INT64_C(1);
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, INT64_C(123));
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_overflow_between_batches(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = 0;
+
+        if (i == 0u) {
+            v = INT64_MIN;
+        } else if (i == 8192u) {
+            v = -INT64_C(1);
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, INT64_C(123));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_positive_batch_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = 0;
+
+        if (i == 0u || i == 1u) {
+            v = INT64_MAX;
+        } else if (i == 8192u) {
+            v = -INT64_MAX;
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = 0;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, INT64_MAX);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_batch_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = 0;
+
+        if (i == 0u || i == 1u) {
+            v = INT64_MIN;
+        } else if (i == 8192u) {
+            v = INT64_MAX;
+        } else if (i == 8193u) {
+            v = INT64_C(1);
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = 0;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, INT64_MIN);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_positive_128bit_batch_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = 0;
+
+        if (i == 0u || i == 1u) {
+            v = INT64_MAX;
+        } else if (i == 2u) {
+            v = INT64_C(2);
+        } else if (i == 8192u || i == 8193u) {
+            v = INT64_MIN;
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_negative_128bit_batch_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 16384u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = 0;
+
+        if (i == 0u || i == 1u) {
+            v = INT64_MIN;
+        } else if (i == 8192u || i == 8193u) {
+            v = INT64_MAX;
+        } else if (i == 8194u) {
+            v = INT64_C(2);
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, 0);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_large_positive_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 32768u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = (i < len / 2u)
+            ? INT64_MAX
+            : -INT64_MAX;
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_large_negative_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 32768u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = (i < len / 2u)
+            ? -INT64_MAX
+            : INT64_MAX;
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, 0);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_large_extreme_cancellation(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 32768u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = (i < len / 2u)
+            ? INT64_MAX
+            : INT64_MIN;
+
+        push_back_int64_array(arr, v);
+    }
+
+    int64_t value = 0;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, -INT64_C(16384));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_accumulator_negative_to_positive(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MIN,
+        INT64_MAX,
+        INT64_C(2)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, 1
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_accumulator_positive_to_negative(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MIN,
+        -INT64_C(1)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, -2
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_accumulator_repeated_sign_changes(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        -INT64_MAX,
+        INT64_MAX,
+        INT64_MAX,
+        -INT64_MAX,
+        -INT64_MAX,
+        INT64_MAX,
+        INT64_MAX,
+        -INT64_MAX,
+        INT64_C(42)
+    };
+
+    _check_sum_int64_tensor(
+        data, 9u, NO_ERROR, 42
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_accumulator_crosses_both_limits(
+    void** state
+) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2),
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MIN,
+        INT64_MAX,
+        INT64_MAX,
+        INT64_C(2)
+    };
+
+    /*
+     * Sequential intermediate sums reach both
+     * +2^64 and -2^64.
+     */
+    _check_sum_int64_tensor(
+        data, 10u, NO_ERROR, 0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_preserves_input(void** state) {
+    (void)state;
+
+    const size_t len = 129u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    int64_t expected[129];
+    int64_t actual[129];
+
+    int64_t expected_sum = 0;
+
+    for (size_t i = 0u; i < len; ++i) {
+        expected[i] = (int64_t)i - INT64_C(65);
+
+        push_back_int64_array(arr, expected[i]);
+
+        expected_sum += expected[i];
+    }
+
+    const size_t original_len = arr->base->len;
+
+    int64_t value = 0;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    const size_t final_len = arr->base->len;
+
+    bool data_valid =
+        arr->base->data != NULL &&
+        final_len == original_len &&
+        final_len == len;
+
+    if (data_valid) {
+        const int64_t* data =
+            (const int64_t*)arr->base->data;
+
+        for (size_t i = 0u; i < len; ++i) {
+            actual[i] = data[i];
+        }
+    }
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, expected_sum);
+    assert_int_equal(final_len, original_len);
+    assert_true(data_valid);
+
+    assert_memory_equal(
+        actual,
+        expected,
+        sizeof(expected)
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_preserves_input_on_overflow(
+    void** state
+) {
+    (void)state;
+
+    const size_t len = 128u;
+
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    int64_t expected[128] = {0};
+    int64_t actual[128];
+
+    expected[0] = INT64_MAX;
+    expected[64] = INT64_MAX;
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_int64_array(arr, expected[i]);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    const size_t final_len = arr->base->len;
+
+    bool data_valid =
+        arr->base->data != NULL &&
+        final_len == original_len &&
+        final_len == len;
+
+    if (data_valid) {
+        const int64_t* data =
+            (const int64_t*)arr->base->data;
+
+        for (size_t i = 0u; i < len; ++i) {
+            actual[i] = data[i];
+        }
+    }
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(value, INT64_C(123));
+    assert_int_equal(final_len, original_len);
+    assert_true(data_valid);
+
+    assert_memory_equal(
+        actual,
+        expected,
+        sizeof(expected)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_repeated_calls(void** state) {
+    (void)state;
+
+    int64_tensor_t* arr = _make_int64_array(129u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        push_back_int64_array(arr, -INT64_C(5));
+    }
+
+    int64_t value1 = 0;
+    int64_t value2 = INT64_MAX;
+    int64_t value3 = INT64_MIN;
+
+    error_code_t err1 = sum_int64_tensor(arr, &value1);
+    error_code_t err2 = sum_int64_tensor(arr, &value2);
+    error_code_t err3 = sum_int64_tensor(arr, &value3);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err1, NO_ERROR);
+    assert_int_equal(err2, NO_ERROR);
+    assert_int_equal(err3, NO_ERROR);
+
+    assert_int_equal(value1, -645);
+    assert_int_equal(value2, -645);
+    assert_int_equal(value3, -645);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_repeated_overflow_calls(
+    void** state
+) {
+    (void)state;
+
+    int64_tensor_t* arr = _make_int64_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_int64_array(arr, INT64_MIN);
+    }
+
+    int64_t value1 = 0;
+    int64_t value2 = INT64_MAX;
+    int64_t value3 = INT64_MIN;
+
+    error_code_t err1 = sum_int64_tensor(arr, &value1);
+    error_code_t err2 = sum_int64_tensor(arr, &value2);
+    error_code_t err3 = sum_int64_tensor(arr, &value3);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_int_equal(err2, NUMERIC_OVERFLOW);
+    assert_int_equal(err3, NUMERIC_OVERFLOW);
+
+    assert_int_equal(value1, 0);
+    assert_int_equal(value2, INT64_MAX);
+    assert_int_equal(value3, INT64_MIN);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_overwrites_output(void** state) {
+    (void)state;
+
+    const int64_t data[] = {
+        INT64_C(10),
+        -INT64_C(20),
+        -INT64_C(30)
+    };
+
+    _check_sum_int64_tensor(
+        data, 3u, NO_ERROR, -40
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_success_after_overflow(
+    void** state
+) {
+    (void)state;
+
+    int64_tensor_t* arr = _make_int64_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_int64_array(arr, INT64_MAX);
+    }
+
+    int64_t value = INT64_C(123);
+
+    error_code_t err1 = sum_int64_tensor(arr, &value);
+
+    int64_t value_after_error = value;
+
+    int64_t* data = (int64_t*)arr->base->data;
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = -INT64_C(1);
+    }
+
+    error_code_t err2 = sum_int64_tensor(arr, &value);
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_int_equal(value_after_error, INT64_C(123));
+
+    assert_int_equal(err2, NO_ERROR);
+    assert_int_equal(value, -128);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_int64_tensor_unused_capacity(void** state) {
+    (void)state;
+
+    const size_t capacity = 256u;
+    const size_t len = 65u;
+
+    int64_tensor_t* arr = _make_int64_array(capacity, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < capacity; ++i) {
+        int64_t v = (i < len)
+            ? -INT64_C(1)
+            : INT64_MAX;
+
+        push_back_int64_array(arr, v);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    arr->base->len = len;
+
+    int64_t value = 0;
+
+    error_code_t err = sum_int64_tensor(arr, &value);
+
+    arr->base->len = original_len;
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(value, -65);
+}
+// -------------------------------------------------------------------------------- 
+
+static uint64_t _sum_int64_test_random(uint64_t* seed) {
+    uint64_t x = *seed;
+
+    x ^= x << 13u;
+    x ^= x >> 7u;
+    x ^= x << 17u;
+
+    *seed = x;
+
+    return x;
+}
+// ================================================================================
+
+static int64_t _sum_int64_test_random_signed(uint64_t* seed) {
+    uint64_t bits = _sum_int64_test_random(seed);
+
+    if (bits <= (uint64_t)INT64_MAX) {
+        return (int64_t)bits;
+    }
+
+    return -(int64_t)(~bits) - INT64_C(1);
+}
+// -------------------------------------------------------------------------------- 
+
+#if defined(__SIZEOF_INT128__)
+
+static void _check_sum_int64_reference(
+    size_t len,
+    uint64_t seed,
+    unsigned int shift
+) {
+    int64_tensor_t* arr = _make_int64_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        int64_t v = _sum_int64_test_random_signed(&seed);
+
+        /*
+         * Reduce the magnitude when requested.
+         * shift must be between 0 and 62.
+         *
+         * Signed division avoids implementation-defined
+         * right shifts of negative signed integers.
+         */
+        if (shift != 0u) {
+            v /= INT64_C(1) << shift;
+        }
+
+        push_back_int64_array(arr, v);
+    }
+
+    const int64_t sentinel =
+        -INT64_C(123456789012345678);
+
+    int64_t expected = sentinel;
+    int64_t actual = sentinel;
+
+    error_code_t expected_err = _reference_sum_int64(
+        (const int64_t*)arr->base->data,
+        arr->base->len,
+        &expected
+    );
+
+    error_code_t actual_err = sum_int64_tensor(
+        arr,
+        &actual
+    );
+
+    return_int64_tensor(arr);
+
+    assert_int_equal(actual_err, expected_err);
+    assert_int_equal(actual, expected);
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_reference_small(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_int64_reference(
+            len,
+            UINT64_C(0x123456789ABCDEF0),
+            48u
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_reference_large(void** state) {
+    (void)state;
+
+    _check_sum_int64_reference(
+        100003u,
+        UINT64_C(0xFEDCBA9876543210),
+        32u
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_reference_48_bit(void** state) {
+    (void)state;
+
+    _check_sum_int64_reference(
+        32769u,
+        UINT64_C(0x123456789ABCDEF0),
+        16u
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_reference_full_range(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0x13579BDF2468ACE0);
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_int64_reference(
+            len,
+            seed,
+            0u
+        );
+
+        seed = _sum_int64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_reference_large_full_range(
+    void** state
+) {
+    (void)state;
+
+    _check_sum_int64_reference(
+        32769u,
+        UINT64_C(0xABCDEF0123456789),
+        0u
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_reference_random(void** state) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0xABCDEF0123456789);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        size_t len =
+            (size_t)(_sum_int64_test_random(&seed) % 4096u)
+            + 1u;
+
+        unsigned int shift =
+            (unsigned int)(_sum_int64_test_random(&seed) % 63u);
+
+        uint64_t data_seed = _sum_int64_test_random(&seed);
+
+        if (data_seed == 0u) {
+            data_seed = UINT64_C(1);
+        }
+
+        _check_sum_int64_reference(
+            len,
+            data_seed,
+            shift
+        );
+    }
+}
+
+#endif
+// -------------------------------------------------------------------------------- 
+
+static void _check_sum_int64_random_cancellation(
+    uint64_t seed,
+    error_code_t expected_err,
+    int64_t expected_value,
+    int64_t boundary_value,
+    int64_t adjustment
+) {
+    int64_t data[258];
+
+    /*
+     * Generate 128 full-range signed values.
+     */
+    for (size_t i = 0u; i < 128u; ++i) {
+        int64_t v = _sum_int64_test_random_signed(&seed);
+
+        /*
+         * INT64_MIN cannot be negated in int64_t.
+         */
+        if (v == INT64_MIN) {
+            v = -INT64_MAX;
+        }
+
+        data[i] = v;
+        data[i + 128u] = -v;
+    }
+
+    /*
+     * The first 256 elements have an exact
+     * mathematical sum of zero.
+     */
+    data[256] = boundary_value;
+    data[257] = adjustment;
+
+    _check_sum_int64_tensor(
+        data,
+        258u,
+        expected_err,
+        expected_value
+    );
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_random_full_cancellation(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0x123456789ABCDEF0);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        _check_sum_int64_random_cancellation(
+            seed,
+            NO_ERROR,
+            0,
+            0,
+            0
+        );
+
+        seed = _sum_int64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_random_exact_max(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0xFEDCBA9876543210);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        _check_sum_int64_random_cancellation(
+            seed,
+            NO_ERROR,
+            INT64_MAX,
+            INT64_MAX,
+            0
+        );
+
+        seed = _sum_int64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_random_exact_min(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0x13579BDF2468ACE0);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        _check_sum_int64_random_cancellation(
+            seed,
+            NO_ERROR,
+            INT64_MIN,
+            INT64_MIN,
+            0
+        );
+
+        seed = _sum_int64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_random_positive_overflow_by_one(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0xABCDEF0123456789);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        _check_sum_int64_random_cancellation(
+            seed,
+            NUMERIC_OVERFLOW,
+            0,
+            INT64_MAX,
+            INT64_C(1)
+        );
+
+        seed = _sum_int64_test_random(&seed);
+    }
+}
+// ================================================================================
+
+static void test_sum_int64_tensor_random_negative_overflow_by_one(
+    void** state
+) {
+    (void)state;
+
+    uint64_t seed = UINT64_C(0x9876543210ABCDEF);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        _check_sum_int64_random_cancellation(
+            seed,
+            NUMERIC_OVERFLOW,
+            0,
+            INT64_MIN,
+            -INT64_C(1)
+        );
+
+        seed = _sum_int64_test_random(&seed);
+    }
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -35997,6 +38492,164 @@ const struct CMUnitTest test_int64_tensor[] = {
     /* max_int64_tensor — 32-bit portion comparisons */
     cmocka_unit_test(test_max_int64_tensor_equal_upper_bits),
     cmocka_unit_test(test_max_int64_tensor_upper_bits_precedence),
+
+    /* sum_int64_tensor: Input validation */
+    cmocka_unit_test(test_sum_int64_tensor_null_tensor),
+    cmocka_unit_test(test_sum_int64_tensor_null_value),
+    cmocka_unit_test(test_sum_int64_tensor_null_base),
+    cmocka_unit_test(test_sum_int64_tensor_null_data),
+    cmocka_unit_test(test_sum_int64_tensor_empty),
+
+    /* sum_int64_tensor: Basic arithmetic */
+    cmocka_unit_test(test_sum_int64_tensor_single_positive),
+    cmocka_unit_test(test_sum_int64_tensor_single_negative),
+    cmocka_unit_test(test_sum_int64_tensor_single_zero),
+    cmocka_unit_test(test_sum_int64_tensor_single_max),
+    cmocka_unit_test(test_sum_int64_tensor_single_min),
+    cmocka_unit_test(test_sum_int64_tensor_all_zeros),
+    cmocka_unit_test(test_sum_int64_tensor_all_positive),
+    cmocka_unit_test(test_sum_int64_tensor_all_negative),
+    cmocka_unit_test(test_sum_int64_tensor_ascending),
+    cmocka_unit_test(test_sum_int64_tensor_descending),
+    cmocka_unit_test(test_sum_int64_tensor_mixed_positive_result),
+    cmocka_unit_test(test_sum_int64_tensor_mixed_negative_result),
+    cmocka_unit_test(test_sum_int64_tensor_mixed_zero_result),
+    cmocka_unit_test(test_sum_int64_tensor_min_max_pair),
+    cmocka_unit_test(test_sum_int64_tensor_large_positive_values),
+    cmocka_unit_test(test_sum_int64_tensor_large_negative_values),
+
+    /* sum_int64_tensor: Exact numerical boundaries */
+    cmocka_unit_test(test_sum_int64_tensor_exact_max),
+    cmocka_unit_test(test_sum_int64_tensor_exact_min),
+    cmocka_unit_test(test_sum_int64_tensor_exact_max_simd),
+    cmocka_unit_test(test_sum_int64_tensor_exact_min_simd),
+    cmocka_unit_test(test_sum_int64_tensor_max_with_zeros),
+    cmocka_unit_test(test_sum_int64_tensor_min_with_zeros),
+    cmocka_unit_test(test_sum_int64_tensor_exact_max_all_bits),
+    cmocka_unit_test(test_sum_int64_tensor_exact_min_all_bits),
+
+    /* sum_int64_tensor: Sign extension */
+    cmocka_unit_test(test_sum_int64_tensor_sign_extension),
+    cmocka_unit_test(test_sum_int64_tensor_positive_lower_word_sign_bit),
+    cmocka_unit_test(test_sum_int64_tensor_negative_lower_word_zero),
+    cmocka_unit_test(test_sum_int64_tensor_alternating_extremes),
+    cmocka_unit_test(test_sum_int64_tensor_negative_one_all_lanes),
+
+    /* sum_int64_tensor: SIMD vector and batch boundaries */
+    cmocka_unit_test(test_sum_int64_tensor_vector_boundaries),
+    cmocka_unit_test(test_sum_int64_tensor_batch_boundaries),
+    cmocka_unit_test(test_sum_int64_tensor_multiple_batches),
+    cmocka_unit_test(test_sum_int64_tensor_multiple_batches_with_tail),
+    cmocka_unit_test(test_sum_int64_tensor_large_array),
+
+    /* sum_int64_tensor: Basic numerical overflow */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_by_one),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_by_one),
+    cmocka_unit_test(test_sum_int64_tensor_overflow_two_max),
+    cmocka_unit_test(test_sum_int64_tensor_overflow_two_min),
+    cmocka_unit_test(test_sum_int64_tensor_overflow_all_max),
+    cmocka_unit_test(test_sum_int64_tensor_overflow_all_min),
+
+    /* sum_int64_tensor: Two-word numerical overflow */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_128bit),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_128bit),
+    cmocka_unit_test(test_sum_int64_tensor_positive_multiple_word_overflow),
+    cmocka_unit_test(test_sum_int64_tensor_negative_multiple_word_overflow),
+
+    /* sum_int64_tensor: SIMD lane overflow */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_same_lane),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_same_lane),
+    cmocka_unit_test(test_sum_int64_tensor_positive_word_carry_same_lane),
+    cmocka_unit_test(test_sum_int64_tensor_negative_word_carry_same_lane),
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_each_lane),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_each_lane),
+
+    /* sum_int64_tensor: Horizontal reduction overflow */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_horizontal),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_horizontal),
+    cmocka_unit_test(test_sum_int64_tensor_positive_horizontal_word_carry),
+    cmocka_unit_test(test_sum_int64_tensor_negative_horizontal_word_carry),
+
+    /* sum_int64_tensor: Basic cancellation */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_multiple_max_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_multiple_min_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_full_cancellation),
+
+    /* sum_int64_tensor: Two-word accumulator cancellation */
+    cmocka_unit_test(test_sum_int64_tensor_positive_128bit_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_128bit_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_positive_128bit_cancellation_max),
+    cmocka_unit_test(test_sum_int64_tensor_negative_128bit_cancellation_min),
+    cmocka_unit_test(test_sum_int64_tensor_multiple_word_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_multiple_word_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_128bit_cancellation_positive_result),
+    cmocka_unit_test(test_sum_int64_tensor_128bit_cancellation_negative_result),
+
+    /* sum_int64_tensor: SIMD lane cancellation */
+    cmocka_unit_test(test_sum_int64_tensor_simd_positive_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_simd_negative_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_simd_positive_128bit_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_simd_negative_128bit_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_simd_full_cancellation),
+
+    /* sum_int64_tensor: Horizontal reduction cancellation */
+    cmocka_unit_test(test_sum_int64_tensor_horizontal_128bit_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_horizontal_128bit_cancellation_reverse),
+    cmocka_unit_test(test_sum_int64_tensor_horizontal_cancellation_max),
+    cmocka_unit_test(test_sum_int64_tensor_horizontal_cancellation_min),
+
+    /* sum_int64_tensor: Scalar remainder processing */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_tail),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_tail),
+    cmocka_unit_test(test_sum_int64_tensor_positive_tail_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_tail_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_positive_128bit_tail_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_128bit_tail_cancellation),
+
+    /* sum_int64_tensor: SIMD batch accumulation */
+    cmocka_unit_test(test_sum_int64_tensor_positive_overflow_between_batches),
+    cmocka_unit_test(test_sum_int64_tensor_negative_overflow_between_batches),
+    cmocka_unit_test(test_sum_int64_tensor_positive_batch_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_batch_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_positive_128bit_batch_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_negative_128bit_batch_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_large_positive_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_large_negative_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_large_extreme_cancellation),
+
+    /* sum_int64_tensor: Accumulator sign transitions */
+    cmocka_unit_test(test_sum_int64_tensor_accumulator_negative_to_positive),
+    cmocka_unit_test(test_sum_int64_tensor_accumulator_positive_to_negative),
+    cmocka_unit_test(test_sum_int64_tensor_accumulator_repeated_sign_changes),
+    cmocka_unit_test(test_sum_int64_tensor_accumulator_crosses_both_limits),
+
+    /* sum_int64_tensor: Tensor and output integrity */
+    cmocka_unit_test(test_sum_int64_tensor_preserves_input),
+    cmocka_unit_test(test_sum_int64_tensor_preserves_input_on_overflow),
+    cmocka_unit_test(test_sum_int64_tensor_repeated_calls),
+    cmocka_unit_test(test_sum_int64_tensor_repeated_overflow_calls),
+    cmocka_unit_test(test_sum_int64_tensor_overwrites_output),
+    cmocka_unit_test(test_sum_int64_tensor_success_after_overflow),
+    cmocka_unit_test(test_sum_int64_tensor_unused_capacity),
+
+    /* sum_int64_tensor: Independent reference comparisons */
+#if defined(__SIZEOF_INT128__)
+    cmocka_unit_test(test_sum_int64_tensor_reference_small),
+    cmocka_unit_test(test_sum_int64_tensor_reference_large),
+    cmocka_unit_test(test_sum_int64_tensor_reference_48_bit),
+    cmocka_unit_test(test_sum_int64_tensor_reference_full_range),
+    cmocka_unit_test(test_sum_int64_tensor_reference_large_full_range),
+    cmocka_unit_test(test_sum_int64_tensor_reference_random),
+#endif
+
+    /* sum_int64_tensor: Randomized cancellation and boundaries */
+    cmocka_unit_test(test_sum_int64_tensor_random_full_cancellation),
+    cmocka_unit_test(test_sum_int64_tensor_random_exact_max),
+    cmocka_unit_test(test_sum_int64_tensor_random_exact_min),
+    cmocka_unit_test(test_sum_int64_tensor_random_positive_overflow_by_one),
+    cmocka_unit_test(test_sum_int64_tensor_random_negative_overflow_by_one),
 };
 
 const size_t test_int64_tensor_count = sizeof(test_int64_tensor) /

@@ -106,6 +106,232 @@ static inline error_code_t simd_max_int64(const int64_t* data,
     return NO_ERROR;
 }
 
+#define INT64_SUM_BATCH_VECTORS 256u
+// ================================================================================
+
+typedef struct {
+    uint64_t low;
+    uint64_t high;
+} int64_sum_accumulator_t;
+// ================================================================================
+
+static inline void _sum_int64_accumulate_words(
+    int64_sum_accumulator_t* acc,
+    uint64_t low,
+    uint64_t high
+) {
+    const uint64_t previous = acc->low;
+
+    acc->low += low;
+    acc->high += high;
+
+    if (acc->low < previous) {
+        ++acc->high;
+    }
+}
+// ================================================================================
+
+static inline void _sum_int64_accumulate(
+    int64_sum_accumulator_t* acc,
+    int64_t value
+) {
+    const uint64_t low = (uint64_t)value;
+
+    const uint64_t high =
+        (value < 0) ? UINT64_MAX : UINT64_C(0);
+
+    _sum_int64_accumulate_words(acc, low, high);
+}
+// ================================================================================
+
+static inline error_code_t _sum_int64_finalize(
+    const int64_sum_accumulator_t* acc,
+    int64_t* value
+) {
+    /*
+     * Non-negative result within the signed
+     * 64-bit numerical range.
+     */
+    if (acc->high == UINT64_C(0) &&
+        acc->low <= (uint64_t)INT64_MAX) {
+
+        *value = (int64_t)acc->low;
+
+        return NO_ERROR;
+    }
+
+    /*
+     * Negative result within the signed
+     * 64-bit numerical range.
+     */
+    if (acc->high == UINT64_MAX &&
+        acc->low >= UINT64_C(0x8000000000000000)) {
+
+        /*
+         * Convert the negative two's complement
+         * representation without relying on an
+         * implementation-defined unsigned-to-signed
+         * conversion or overflowing INT64_MIN.
+         */
+        *value = -(int64_t)(~acc->low) - INT64_C(1);
+
+        return NO_ERROR;
+    }
+
+    return NUMERIC_OVERFLOW;
+}
+// ================================================================================
+
+static inline error_code_t _sum_int64_tail(
+    const int64_t* data,
+    size_t i,
+    size_t len,
+    int64_sum_accumulator_t acc,
+    int64_t* value
+) {
+    for (; i < len; ++i) {
+        _sum_int64_accumulate(&acc, data[i]);
+    }
+
+    return _sum_int64_finalize(&acc, value);
+}
+
+#include <arm_neon.h>
+// ================================================================================
+
+static inline uint64x2_t _sum_int64_carry_neon(
+    uint64x2_t previous,
+    uint64x2_t input,
+    uint64x2_t result
+) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+    (void)input;
+
+    uint64x2_t carry = vcltq_u64(
+        result,
+        previous
+    );
+
+#else
+
+    uint64x2_t ab_and = vandq_u64(
+        previous,
+        input
+    );
+
+    uint64x2_t ab_or = vorrq_u64(
+        previous,
+        input
+    );
+
+    uint64x2_t carry = vorrq_u64(
+        ab_and,
+        vbicq_u64(ab_or, result)
+    );
+
+#endif
+
+    /*
+     * Extract the carry-out bit from each lane.
+     */
+    return vshrq_n_u64(carry, 63);
+}
+
+static inline error_code_t simd_sum_int64(
+    const int64_t* data,
+    size_t len,
+    int64_t* value
+) {
+    const size_t lanes = 2u;
+
+    int64_sum_accumulator_t sum = {
+        UINT64_C(0),
+        UINT64_C(0)
+    };
+
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        uint64x2_t acc_low = vdupq_n_u64(0);
+        uint64x2_t acc_high = vdupq_n_u64(0);
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > INT64_SUM_BATCH_VECTORS) {
+            vectors = INT64_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            int64x2_t v_signed = vld1q_s64(
+                data + i
+            );
+
+            uint64x2_t v = vreinterpretq_u64_s64(
+                v_signed
+            );
+
+            /*
+             * Accumulate the lower 64-bit words.
+             */
+            uint64x2_t next = vaddq_u64(
+                acc_low,
+                v
+            );
+
+            /*
+             * Determine unsigned carry propagation.
+             */
+            uint64x2_t carry = _sum_int64_carry_neon(
+                acc_low,
+                v,
+                next
+            );
+
+            /*
+             * Sign-extend the signed input elements.
+             */
+            uint64x2_t sign = vreinterpretq_u64_s64(
+                vshrq_n_s64(v_signed, 63)
+            );
+
+            /*
+             * Accumulate the upper 64-bit words.
+             */
+            acc_high = vaddq_u64(
+                acc_high,
+                sign
+            );
+
+            acc_high = vaddq_u64(
+                acc_high,
+                carry
+            );
+
+            acc_low = next;
+
+            i += lanes;
+        }
+
+        /*
+         * Perform an exact horizontal reduction.
+         */
+        _sum_int64_accumulate_words(
+            &sum,
+            vgetq_lane_u64(acc_low, 0),
+            vgetq_lane_u64(acc_high, 0)
+        );
+
+        _sum_int64_accumulate_words(
+            &sum,
+            vgetq_lane_u64(acc_low, 1),
+            vgetq_lane_u64(acc_high, 1)
+        );
+    }
+
+    return _sum_int64_tail(data, i, len, sum, value);
+}
+
 #endif /* SIMD_NEON_MIN_INT64_INL */
 // ================================================================================
 // ================================================================================

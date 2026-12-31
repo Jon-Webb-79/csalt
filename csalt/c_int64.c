@@ -327,6 +327,23 @@ error_code_t max_int64_tensor(const int64_tensor_t* t, int64_t* value) {
                          t->base->len,
                          value);
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t sum_int64_tensor(
+    const int64_tensor_t* t,
+    int64_t* value
+) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)             return NULL_POINTER;
+    if (t->base->data == NULL)       return EMPTY;
+    if (t->base->len == 0u)          return EMPTY;
+
+    return simd_sum_int64(
+        (const int64_t*)t->base->data,
+        t->base->len,
+        value
+    );
+}
 // ================================================================================
 // ================================================================================
 // eof

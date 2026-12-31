@@ -127,6 +127,230 @@ static inline error_code_t simd_max_int64(const int64_t* data,
     return NO_ERROR;
 }
 
+#define INT64_SUM_BATCH_VECTORS 256u
+// ================================================================================
+
+typedef struct {
+    uint64_t low;
+    uint64_t high;
+} int64_sum_accumulator_t;
+// ================================================================================
+
+static inline void _sum_int64_accumulate_words(
+    int64_sum_accumulator_t* acc,
+    uint64_t low,
+    uint64_t high
+) {
+    const uint64_t previous = acc->low;
+
+    acc->low += low;
+    acc->high += high;
+
+    if (acc->low < previous) {
+        ++acc->high;
+    }
+}
+// ================================================================================
+
+static inline void _sum_int64_accumulate(
+    int64_sum_accumulator_t* acc,
+    int64_t value
+) {
+    const uint64_t low = (uint64_t)value;
+
+    const uint64_t high =
+        (value < 0) ? UINT64_MAX : UINT64_C(0);
+
+    _sum_int64_accumulate_words(acc, low, high);
+}
+// ================================================================================
+
+static inline error_code_t _sum_int64_finalize(
+    const int64_sum_accumulator_t* acc,
+    int64_t* value
+) {
+    /*
+     * Non-negative result within the signed
+     * 64-bit numerical range.
+     */
+    if (acc->high == UINT64_C(0) &&
+        acc->low <= (uint64_t)INT64_MAX) {
+
+        *value = (int64_t)acc->low;
+
+        return NO_ERROR;
+    }
+
+    /*
+     * Negative result within the signed
+     * 64-bit numerical range.
+     */
+    if (acc->high == UINT64_MAX &&
+        acc->low >= UINT64_C(0x8000000000000000)) {
+
+        /*
+         * Convert the negative two's complement
+         * representation without relying on an
+         * implementation-defined unsigned-to-signed
+         * conversion or overflowing INT64_MIN.
+         */
+        *value = -(int64_t)(~acc->low) - INT64_C(1);
+
+        return NO_ERROR;
+    }
+
+    return NUMERIC_OVERFLOW;
+}
+// ================================================================================
+
+static inline error_code_t _sum_int64_tail(
+    const int64_t* data,
+    size_t i,
+    size_t len,
+    int64_sum_accumulator_t acc,
+    int64_t* value
+) {
+    for (; i < len; ++i) {
+        _sum_int64_accumulate(&acc, data[i]);
+    }
+
+    return _sum_int64_finalize(&acc, value);
+}
+
+// ================================================================================
+
+static inline __m128i _sum_int64_carry_sse2(
+    __m128i a,
+    __m128i b,
+    __m128i result
+) {
+    __m128i ab_and = _mm_and_si128(a, b);
+    __m128i ab_or = _mm_or_si128(a, b);
+
+    __m128i carry = _mm_or_si128(
+        ab_and,
+        _mm_andnot_si128(result, ab_or)
+    );
+
+    /*
+     * Extract the carry-out bit of each
+     * unsigned 64-bit accumulator lane.
+     */
+    return _mm_srli_epi64(carry, 63);
+}
+// ================================================================================
+
+static inline __m128i _sum_int64_sign_sse2(
+    __m128i value
+) {
+    /*
+     * Perform an arithmetic right shift on each
+     * signed 32-bit component.
+     */
+    __m128i sign = _mm_srai_epi32(value, 31);
+
+    /*
+     * Replicate the sign of the upper 32-bit
+     * component into both halves of each
+     * 64-bit lane.
+     */
+    return _mm_shuffle_epi32(
+        sign,
+        _MM_SHUFFLE(3, 3, 1, 1)
+    );
+}
+
+static inline error_code_t simd_sum_int64(
+    const int64_t* data,
+    size_t len,
+    int64_t* value
+) {
+    const size_t lanes = 2u;
+
+    int64_sum_accumulator_t sum = {
+        UINT64_C(0),
+        UINT64_C(0)
+    };
+
+    size_t i = 0u;
+
+    while (len - i >= lanes) {
+        __m128i acc_low = _mm_setzero_si128();
+        __m128i acc_high = _mm_setzero_si128();
+
+        size_t vectors = (len - i) / lanes;
+
+        if (vectors > INT64_SUM_BATCH_VECTORS) {
+            vectors = INT64_SUM_BATCH_VECTORS;
+        }
+
+        for (size_t j = 0u; j < vectors; ++j) {
+            __m128i v = _mm_loadu_si128(
+                (const __m128i*)(data + i)
+            );
+
+            /*
+             * Accumulate the lower 64-bit words.
+             */
+            __m128i next = _mm_add_epi64(acc_low, v);
+
+            /*
+             * Determine unsigned carry propagation.
+             */
+            __m128i carry = _sum_int64_carry_sse2(
+                acc_low,
+                v,
+                next
+            );
+
+            /*
+             * Sign-extend the signed input elements.
+             */
+            __m128i sign = _sum_int64_sign_sse2(v);
+
+            /*
+             * Accumulate the upper 64-bit words.
+             */
+            acc_high = _mm_add_epi64(acc_high, sign);
+            acc_high = _mm_add_epi64(acc_high, carry);
+
+            acc_low = next;
+
+            i += lanes;
+        }
+
+        /*
+         * Extract the independent 128-bit
+         * accumulator lanes.
+         */
+        uint64_t partial_low[2];
+        uint64_t partial_high[2];
+
+        _mm_storeu_si128(
+            (__m128i*)partial_low,
+            acc_low
+        );
+
+        _mm_storeu_si128(
+            (__m128i*)partial_high,
+            acc_high
+        );
+
+        /*
+         * Perform an exact horizontal reduction.
+         */
+        for (size_t k = 0u; k < lanes; ++k) {
+            _sum_int64_accumulate_words(
+                &sum,
+                partial_low[k],
+                partial_high[k]
+            );
+        }
+    }
+
+    return _sum_int64_tail(data, i, len, sum, value);
+}
+
 #endif /* SIMD_SSE2_MIN_INT64_INL */
 // ================================================================================
 // ================================================================================
