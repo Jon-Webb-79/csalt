@@ -370,6 +370,49 @@ error_code_t max_ldouble_tensor(const ldouble_tensor_t* t,
     *value = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t sum_ldouble_tensor(
+    const ldouble_tensor_t* t,
+    long double* value
+) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)             return NULL_POINTER;
+    if (t->base->data == NULL)       return EMPTY;
+    if (t->base->len == 0u)          return EMPTY;
+
+    const long double* data =
+        (const long double*)t->base->data;
+
+    const size_t len = t->base->len;
+
+    long double sum = 0.0L;
+
+    for (size_t i = 0u; i < len; ++i) {
+        const long double element = data[i];
+        const long double next = sum + element;
+
+        /*
+         * Numerical overflow occurs when the addition
+         * of two finite operands produces infinity.
+         *
+         * Infinity supplied as an input element does
+         * not independently constitute overflow.
+         */
+        if (isfinite(sum) &&
+            isfinite(element) &&
+            isinf(next)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        sum = next;
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
 // ================================================================================
 // ================================================================================
 // eof

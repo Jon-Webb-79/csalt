@@ -1080,6 +1080,401 @@ error_code_t min_ldouble_tensor(const ldouble_tensor_t* t, long double* value);
  */
 error_code_t max_ldouble_tensor(const ldouble_tensor_t* t,
                                long double* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the sum of all elements in a long double
+ *        floating-point tensor.
+ *
+ * Computes the arithmetic sum of all elements in the specified
+ * tensor using native long double floating-point arithmetic.
+ *
+ * Elements are accumulated sequentially in their logical storage
+ * order using a scalar implementation. No architecture-specific
+ * SIMD instructions are utilized.
+ *
+ * All accumulation operations utilize the long double data type
+ * without explicit conversion to a different floating-point
+ * precision. This preserves the arithmetic precision associated
+ * with the requested data type and target architecture.
+ *
+ * Numerical overflow detection is performed during each addition
+ * operation. Numerical overflow is detected when the addition of
+ * two finite floating-point operands produces positive or negative
+ * infinity.
+ *
+ * If numerical overflow is detected, the operation terminates
+ * immediately and returns NUMERIC_OVERFLOW without modifying the
+ * caller's output variable.
+ *
+ * Unlike integer summation, floating-point summation is subject
+ * to rounding errors and is not associative. Consequently, the
+ * computed result may be affected by the order in which elements
+ * are accumulated, cancellation, and loss of significance.
+ *
+ * @param[in] t Pointer to the long double floating-point tensor
+ *              whose elements are to be summed.
+ * @param[out] value Pointer to a long double variable in which
+ *                   the computed sum will be stored upon
+ *                   successful completion.
+ *
+ * @return error_code_t Status code indicating the result of
+ *         the operation.
+ *
+ * @retval NO_ERROR The summation operation completed successfully
+ *                  and the result was stored in the variable
+ *                  referenced by value. The result may be finite,
+ *                  infinite, or NaN according to the supplied
+ *                  tensor elements and floating-point arithmetic.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval NUMERIC_OVERFLOW An addition of two finite floating-point
+ *                          operands produced positive or negative
+ *                          infinity during accumulation.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - Positive numerical overflow occurs during accumulation.
+ *   - Negative numerical overflow occurs during accumulation.
+ *
+ * @par Floating-Point Special Values
+ * Infinity and NaN supplied as tensor elements are supported
+ * according to the floating-point semantics of the target
+ * architecture.
+ *
+ * Provided that no finite arithmetic overflow is detected during
+ * the operation, the following behavior applies under IEEE 754
+ * floating-point arithmetic:
+ *
+ * - Positive infinity combined with finite values produces
+ *   positive infinity.
+ * - Negative infinity combined with finite values produces
+ *   negative infinity.
+ * - Positive infinity combined with negative infinity
+ *   produces NaN.
+ * - NaN propagates through the summation operation.
+ * - Arithmetic underflow does not independently constitute
+ *   an error.
+ * - Subnormal results are permitted, subject to the floating-point
+ *   environment and target architecture.
+ *
+ * Infinity explicitly supplied as a tensor element does not
+ * independently constitute numerical overflow.
+ *
+ * @par Numerical Precision
+ * All arithmetic is expressed using the long double data type.
+ * No explicit conversions to float, double, or alternative
+ * extended-precision data types are performed.
+ *
+ * The implementation does not utilize compensated summation,
+ * arbitrary-precision accumulators, or exact mathematical
+ * accumulation.
+ *
+ * Consequently, the computed result may be affected by rounding
+ * errors, cancellation, and loss of significance.
+ *
+ * Elements are accumulated sequentially in their logical storage
+ * order, beginning with the first element and continuing through
+ * the final element unless numerical overflow is detected.
+ *
+ * Unlike SIMD-accelerated summation implementations, the
+ * accumulation order does not depend on the width of a SIMD
+ * register.
+ *
+ * Bit-for-bit numerical equivalence between platforms with
+ * different long double representations, floating-point
+ * environments, or compiler configurations is not guaranteed.
+ *
+ * @par Numerical Overflow Behavior
+ * Numerical overflow is detected during the arithmetic operations
+ * actually performed by the implementation rather than by
+ * evaluating the final exact mathematical sum.
+ *
+ * An intermediate arithmetic operation may overflow even when
+ * the final exact mathematical sum would be representable by
+ * the long double data type.
+ *
+ * Subsequent elements are not processed after numerical overflow
+ * has been detected. Therefore, subsequent positive or negative
+ * elements cannot cancel a previously detected overflow.
+ *
+ * A mathematical result slightly outside the finite long double
+ * range may round to LDBL_MAX or -LDBL_MAX without producing
+ * infinity. Such a result does not constitute detected numerical
+ * overflow under this implementation.
+ *
+ * @par Floating-Point Environment Requirements
+ * The numerical behavior and overflow detection described by
+ * this function assume the following conditions:
+ *
+ * - Floating-point arithmetic supports IEEE 754-compatible
+ *   infinity and NaN semantics.
+ * - Round-to-nearest, ties-to-even floating-point rounding mode.
+ * - Floating-point exception traps are disabled.
+ * - Compiler optimizations preserve NaN and infinity semantics.
+ * - Compiler optimizations do not introduce uncontrolled
+ *   reassociation of floating-point arithmetic.
+ * - The compiler and target architecture preserve the intended
+ *   long double arithmetic precision.
+ *
+ * Compiler options such as -ffast-math, -ffinite-math-only,
+ * and -Ofast may invalidate numerical overflow detection
+ * and special-value handling.
+ *
+ * Directed rounding modes may cause overflowing arithmetic
+ * operations to produce finite saturated results rather than
+ * infinity. Detection of such overflow is not guaranteed.
+ *
+ * Processor-specific flush-to-zero and denormals-are-zero modes,
+ * where applicable, may affect the processing of subnormal
+ * floating-point values.
+ *
+ * This function does not modify the floating-point rounding mode,
+ * configure floating-point exception traps, or clear and restore
+ * floating-point exception status flags.
+ *
+ * @par Architecture Compatibility
+ * The C standard does not prescribe a specific binary
+ * representation, storage size, significand precision, or
+ * exponent range for the long double data type.
+ *
+ * Depending on the target architecture, compiler, and application
+ * binary interface, long double may be represented using:
+ *
+ * - IEEE 754 binary64 floating-point representation.
+ * - x87 80-bit extended-precision floating-point representation.
+ * - IEEE 754 binary128 floating-point representation.
+ * - Other implementation-defined floating-point representations.
+ *
+ * The implementation does not assume a specific long double
+ * representation or require long double to provide greater
+ * precision or range than double.
+ *
+ * Numerical characteristics of the long double data type are
+ * determined by the target implementation and may be evaluated
+ * using the following standard C macros defined in <float.h>:
+ *
+ * - FLT_RADIX
+ * - LDBL_MANT_DIG
+ * - LDBL_DIG
+ * - LDBL_DECIMAL_DIG
+ * - LDBL_EPSILON
+ * - LDBL_MAX
+ * - LDBL_MIN
+ * - LDBL_TRUE_MIN
+ * - LDBL_MAX_EXP
+ * - LDBL_MIN_EXP
+ * - FLT_EVAL_METHOD
+ *
+ * No architecture-specific SIMD instructions, compiler-specific
+ * floating-point data types, or compiler-specific arithmetic
+ * intrinsics are required.
+ *
+ * Hardware-accelerated or software-emulated long double arithmetic
+ * may be utilized by the compiler depending on the capabilities
+ * of the target architecture.
+ *
+ * @note The input tensor is not modified by this operation,
+ *       provided the output variable does not alias tensor storage.
+ * @note If an error is returned, the variable referenced by value
+ *       remains unchanged, provided value is a valid pointer.
+ * @note A computed result equal to LDBL_MAX or -LDBL_MAX is valid
+ *       and does not constitute numerical overflow.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       successfully returns a numerical sum of zero.
+ * @note The sign of a zero-valued result is not guaranteed.
+ * @note Numerical overflow is reported rather than returning
+ *       an infinity generated by the addition of finite operands.
+ * @note Only elements within the logical length of the tensor
+ *       are included in the summation. Unused allocated capacity
+ *       is ignored.
+ * @note Elements are accumulated sequentially using native
+ *       long double arithmetic.
+ * @note The implementation does not require long double to
+ *       provide greater precision than double.
+ * @note No explicit floating-point precision conversions
+ *       are performed.
+ * @note No architecture-specific SIMD instructions are utilized.
+ * @note This function does not allocate or deallocate dynamic
+ *       memory.
+ * @note This function does not utilize auxiliary arrays,
+ *       variable-length arrays, or recursion.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of elements in the tensor.
+ *
+ * Each tensor element is processed once using scalar long double
+ * arithmetic. The operation may terminate before processing all
+ * tensor elements if numerical overflow is detected.
+ *
+ * Actual execution time depends on the target architecture and
+ * whether long double arithmetic is implemented using hardware
+ * instructions or software-emulated arithmetic.
+ *
+ * @par Space Complexity
+ * O(1), as the amount of auxiliary storage is independent of
+ * the number of elements in the tensor.
+ *
+ * The implementation requires only a constant number of scalar
+ * variables for accumulation, numerical overflow detection,
+ * and iteration through the tensor.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include "c_ldouble.h"
+ *
+ * ldouble_tensor_t* t = _make_ldouble_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_ldouble_array(t, 10.0L);
+ *     push_back_ldouble_array(t, -5.0L);
+ *     push_back_ldouble_array(t, 2.5L);
+ *     push_back_ldouble_array(t, -1.0L);
+ *
+ *     long double value = 0.0L;
+ *
+ *     error_code_t err = sum_ldouble_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %.2Lf\n", value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor sum.\n");
+ *     }
+ *
+ *     return_ldouble_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 6.50
+ * @endcode
+ *
+ * @par Numerical Overflow Example
+ * @code{.c}
+ * #include <float.h>
+ *
+ * ldouble_tensor_t* t = _make_ldouble_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_ldouble_array(t, LDBL_MAX);
+ *     push_back_ldouble_array(t, LDBL_MAX);
+ *
+ *     long double value = 123.0L;
+ *
+ *     error_code_t err = sum_ldouble_tensor(t, &value);
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         // value remains equal to 123.0L.
+ *     }
+ *
+ *     return_ldouble_tensor(t);
+ * }
+ * @endcode
+ *
+ * @par Floating-Point Infinity Example
+ * @code{.c}
+ * #include <math.h>
+ *
+ * ldouble_tensor_t* t = _make_ldouble_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_ldouble_array(t, (long double)INFINITY);
+ *     push_back_ldouble_array(t, 10.0L);
+ *
+ *     long double value = 0.0L;
+ *
+ *     error_code_t err = sum_ldouble_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         // value is positive infinity.
+ *     }
+ *
+ *     return_ldouble_tensor(t);
+ * }
+ * @endcode
+ *
+ * @par Intermediate Overflow Example
+ * @code{.c}
+ * #include <float.h>
+ *
+ * ldouble_tensor_t* t = _make_ldouble_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_ldouble_array(t, LDBL_MAX);
+ *     push_back_ldouble_array(t, LDBL_MAX);
+ *     push_back_ldouble_array(t, -LDBL_MAX);
+ *
+ *     long double value = 123.0L;
+ *
+ *     error_code_t err = sum_ldouble_tensor(t, &value);
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         // The second addition overflowed.
+ *         // The third element was not processed.
+ *         // value remains equal to 123.0L.
+ *     }
+ *
+ *     return_ldouble_tensor(t);
+ * }
+ * @endcode
+ *
+ * Although the exact mathematical sum of the elements in the
+ * preceding example is LDBL_MAX, the intermediate addition
+ * produces numerical overflow under the documented
+ * floating-point environment.
+ *
+ * @par Numerical Boundary Behavior
+ * The following examples assume the documented floating-point
+ * environment.
+ *
+ * | Tensor Elements                | Return Code      | Result     |
+ * |--------------------------------|------------------|------------|
+ * | 1.0L, 2.0L, 3.0L              | NO_ERROR         | 6.0L       |
+ * | -1.0L, -2.0L, -3.0L           | NO_ERROR         | -6.0L      |
+ * | 1.0L, -1.0L                   | NO_ERROR         | Zero       |
+ * | 0.0L, 0.0L, 0.0L              | NO_ERROR         | Zero       |
+ * | LDBL_MAX                       | NO_ERROR         | LDBL_MAX   |
+ * | -LDBL_MAX                      | NO_ERROR         | -LDBL_MAX  |
+ * | LDBL_MAX, 0.0L                 | NO_ERROR         | LDBL_MAX   |
+ * | LDBL_MAX, 1.0L                 | NO_ERROR         | LDBL_MAX   |
+ * | LDBL_MAX, -LDBL_MAX            | NO_ERROR         | Zero       |
+ * | LDBL_MAX, LDBL_MAX             | NUMERIC_OVERFLOW | Unchanged  |
+ * | -LDBL_MAX, -LDBL_MAX           | NUMERIC_OVERFLOW | Unchanged  |
+ * | LDBL_MAX, LDBL_MAX, -LDBL_MAX  | NUMERIC_OVERFLOW | Unchanged  |
+ * | LDBL_MAX, -LDBL_MAX, LDBL_MAX  | NO_ERROR         | LDBL_MAX   |
+ * | LDBL_MIN, LDBL_MIN             | NO_ERROR         | 2*LDBL_MIN |
+ * | INFINITY, 1.0L                 | NO_ERROR         | INFINITY   |
+ * | -INFINITY, 1.0L                | NO_ERROR         | -INFINITY  |
+ * | INFINITY, INFINITY             | NO_ERROR         | INFINITY   |
+ * | -INFINITY, -INFINITY           | NO_ERROR         | -INFINITY  |
+ * | INFINITY, -INFINITY            | NO_ERROR         | NaN        |
+ * | NAN, 1.0L                      | NO_ERROR         | NaN        |
+ *
+ * @see min_ldouble_tensor
+ * @see max_ldouble_tensor
+ * @see sum_float_tensor
+ * @see sum_double_tensor
+ * @see push_back_ldouble_array
+ * @see return_ldouble_tensor
+ */
+error_code_t sum_ldouble_tensor(const ldouble_tensor_t* t,
+                                long double* value);
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

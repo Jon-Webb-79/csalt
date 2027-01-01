@@ -1,7 +1,6 @@
-1. sum (ldouble)
+1. avg
 2. cumulative_sum
-3. avg
-4. stdev
+3. stdev
 
 avx2
 avx512
