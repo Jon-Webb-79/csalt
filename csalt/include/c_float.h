@@ -1885,6 +1885,355 @@ error_code_t sum_float_tensor(const float_tensor_t* t,
  */
 error_code_t avg_float_tensor(const float_tensor_t* t,
                               float* value);
+// -------------------------------------------------------------------------------- 
+
+#ifndef CSALT_STDEV_TYPE_DEFINED
+#define CSALT_STDEV_TYPE_DEFINED
+
+/**
+ * @brief Specifies the type of standard deviation to calculate.
+ *
+ * @details
+ * Determines whether the variance calculation is normalized by
+ * the total number of elements (population) or by the total
+ * number of elements minus one (sample).
+ *
+ * Population standard deviation requires at least one element,
+ * whereas sample standard deviation requires at least two
+ * elements.
+ *
+ * @see stdev_float_tensor
+ * @see stdev_double_tensor
+ * @see stdev_ldouble_tensor
+ */
+typedef enum {
+    STDEV_POPULATION = 0, /**< Normalize variance by N. */
+    STDEV_SAMPLE     = 1  /**< Normalize variance by N - 1. */
+} stdev_type_t;
+
+#endif /* CSALT_STDEV_TYPE_DEFINED */
+
+/**
+ * @brief Calculates the population or sample standard deviation of
+ *        a float tensor.
+ *
+ * @details
+ * Computes the standard deviation of the elements within the logical
+ * length of a float tensor using a two-pass algorithm. The first pass
+ * calculates the arithmetic mean using avg_float_tensor(). The second
+ * pass calculates the sum of the squared deviations from the mean
+ * using architecture-specific SIMD instructions where supported.
+ *
+ * The arithmetic mean is calculated as:
+ *
+ * @f[
+ *     \mu = \frac{1}{N}\sum_{i=0}^{N-1}x_i
+ * @f]
+ *
+ * The population standard deviation is calculated as:
+ *
+ * @f[
+ *     \sigma =
+ *     \sqrt{\frac{1}{N}\sum_{i=0}^{N-1}(x_i-\mu)^2}
+ * @f]
+ *
+ * The sample standard deviation is calculated as:
+ *
+ * @f[
+ *     s =
+ *     \sqrt{\frac{1}{N-1}\sum_{i=0}^{N-1}(x_i-\mu)^2}
+ * @f]
+ *
+ * Where:
+ * - @f$N@f$ is the logical number of elements in the tensor.
+ * - @f$x_i@f$ is the value of the element at index i.
+ * - @f$\mu@f$ is the arithmetic mean of the tensor.
+ * - @f$\sigma@f$ is the population standard deviation.
+ * - @f$s@f$ is the sample standard deviation.
+ *
+ * The sample standard deviation uses Bessel's correction by
+ * normalizing the sum of squared deviations by N - 1 rather than N.
+ *
+ * @param[in] t
+ *     Pointer to the constant float tensor containing the elements
+ *     for which the standard deviation is to be calculated.
+ *
+ * @param[in] type
+ *     Specifies the type of standard deviation to calculate.
+ *     Supported values are:
+ *     - STDEV_POPULATION: Population standard deviation.
+ *     - STDEV_SAMPLE: Sample standard deviation.
+ *
+ * @param[out] value
+ *     Pointer to a float variable in which the calculated standard
+ *     deviation will be stored. The value referenced by this pointer
+ *     remains unchanged if an error is returned.
+ *
+ * @return
+ *     An error_code_t indicating the result of the operation.
+ *
+ * @retval NO_ERROR
+ *     The standard deviation was successfully calculated and stored
+ *     in the variable referenced by value.
+ *
+ * @retval NULL_POINTER
+ *     The tensor pointer, underlying tensor base pointer, or output
+ *     pointer is NULL.
+ *
+ * @retval EMPTY
+ *     The tensor contains no elements or its underlying data pointer
+ *     is NULL.
+ *
+ * @retval INVALID_ARG
+ *     The specified standard deviation type is invalid, or sample
+ *     standard deviation was requested for a tensor containing fewer
+ *     than two elements.
+ *
+ * @retval NUMERIC_OVERFLOW
+ *     An intermediate floating-point arithmetic operation involving
+ *     finite operands produced an infinite result during calculation
+ *     of the arithmetic mean or sum of squared deviations.
+ *
+ * @par Numerical Precision
+ * All arithmetic operations are performed using native single-precision
+ * floating-point arithmetic. Intermediate values are not intentionally
+ * promoted to double or long double precision.
+ *
+ * The square root of the calculated variance is evaluated using
+ * sqrtf(), preserving the native float result type.
+ *
+ * The two-pass algorithm reduces susceptibility to catastrophic
+ * cancellation relative to algorithms that calculate variance by
+ * subtracting the square of the arithmetic mean from the arithmetic
+ * mean of the squared elements.
+ *
+ * However, the calculation does not employ compensated summation,
+ * scaled sum-of-squares accumulation, or extended-precision
+ * intermediate arithmetic.
+ *
+ * Conversion of the tensor length, or tensor length minus one, to
+ * float may introduce rounding when the divisor exceeds the range
+ * over which consecutive integers are exactly representable in
+ * single-precision floating-point arithmetic. For IEEE 754 binary32,
+ * this range extends through 2^24.
+ *
+ * @par Numerical Overflow
+ * Numerical overflow is detected during the following operations:
+ * - Summation of tensor elements during calculation of the mean.
+ * - Subtraction of the arithmetic mean from a tensor element.
+ * - Multiplication of a deviation by itself.
+ * - Accumulation of squared deviations.
+ * - Horizontal reduction of SIMD partial accumulators.
+ *
+ * If an arithmetic operation involving finite operands produces
+ * an infinite result, NUMERIC_OVERFLOW is returned and the output
+ * variable remains unchanged.
+ *
+ * @warning
+ * The mathematical standard deviation may be representable as a
+ * float even when an intermediate arithmetic operation exceeds the
+ * representable range of the float data type.
+ *
+ * For example, the population standard deviation of a tensor
+ * containing 1.0e20f and -1.0e20f is approximately 1.0e20f.
+ * However, the squared deviations exceed FLT_MAX, causing this
+ * function to return NUMERIC_OVERFLOW.
+ *
+ * Similarly, overflow may occur during calculation of the arithmetic
+ * mean even when the mathematical mean and standard deviation are
+ * both representable.
+ *
+ * @par Numerical Underflow
+ * Floating-point underflow does not independently constitute an
+ * error condition. Small deviations may produce subnormal or zero
+ * values when squared, depending on the floating-point environment.
+ *
+ * Consequently, the calculated standard deviation may underestimate
+ * the mathematical standard deviation for tensors containing very
+ * small deviations.
+ *
+ * @par Floating-Point Special Values
+ * If no numerical overflow is detected during the calculation,
+ * floating-point special values are handled according to the
+ * applicable IEEE 754 arithmetic behavior.
+ *
+ * - A tensor containing NaN produces a NaN standard deviation.
+ * - A tensor containing positive infinity produces a NaN standard
+ *   deviation.
+ * - A tensor containing negative infinity produces a NaN standard
+ *   deviation.
+ * - A tensor containing both positive and negative infinity produces
+ *   a NaN standard deviation.
+ *
+ * Infinite input values do not independently constitute numerical
+ * overflow. However, deviations involving infinite arithmetic means
+ * result in undefined operations such as infinity minus infinity,
+ * which propagate NaN through the calculation.
+ *
+ * When a NaN result is produced without a detected numerical
+ * overflow, the function returns NO_ERROR.
+ *
+ * @par Minimum Tensor Length
+ * Population standard deviation requires at least one element.
+ * A tensor containing a single finite element has a population
+ * standard deviation of zero.
+ *
+ * Sample standard deviation requires at least two elements.
+ * Requesting sample standard deviation for a tensor containing
+ * only one element returns INVALID_ARG.
+ *
+ * An empty tensor returns EMPTY regardless of the requested
+ * standard deviation type.
+ *
+ * @par SIMD Compatibility
+ * The calculation utilizes architecture-specific SIMD implementations
+ * where supported by the target platform, including:
+ * - SSE2
+ * - SSE3
+ * - SSE4.1
+ * - AVX
+ * - AVX2
+ * - AVX512F
+ * - ARM NEON
+ * - ARM SVE
+ * - ARM SVE2
+ *
+ * A scalar implementation is provided for platforms that do not
+ * support the applicable SIMD instructions.
+ *
+ * SIMD implementations process multiple squared deviations
+ * simultaneously using independent floating-point accumulators.
+ * Partial accumulators are subsequently combined using checked
+ * scalar addition.
+ *
+ * Differences in SIMD register widths and accumulation order may
+ * produce minor numerical differences between architectures.
+ * Bitwise-identical results across architectures are not guaranteed.
+ *
+ * Fused multiply-add operations are intentionally avoided to
+ * preserve separately rounded multiplication and addition
+ * operations and permit intermediate overflow detection.
+ *
+ * @par Floating-Point Environment
+ * The numerical behavior described by this function assumes:
+ * - IEEE 754 binary32 floating-point representation.
+ * - Round-to-nearest, ties-to-even arithmetic.
+ * - Disabled floating-point exception traps.
+ * - Compiler optimizations that preserve NaN and infinity semantics.
+ * - Disabled floating-point multiplication and addition contraction.
+ * - No unintended excess intermediate arithmetic precision.
+ *
+ * Floating-point environments that use alternative rounding modes,
+ * flush-to-zero behavior, or reduced numerical precision may
+ * produce different results.
+ *
+ * Floating-point exception flags may be raised during execution.
+ * The function does not clear, preserve, or restore these flags.
+ *
+ * @par Memory and Computational Complexity
+ * - Time complexity: O(N).
+ * - Auxiliary space complexity: O(1).
+ * - No dynamic memory allocation.
+ * - No variable-length arrays.
+ * - No recursion.
+ * - No intermediate tensor allocation.
+ *
+ * The function performs two traversals of the tensor. The first
+ * traversal calculates the arithmetic mean and the second calculates
+ * the sum of squared deviations.
+ *
+ * Only elements within the logical length of the tensor are
+ * processed. Unused allocated tensor capacity is not included
+ * in the calculation.
+ *
+ * @note
+ * The input tensor is not modified by the calculation. However,
+ * if the output pointer aliases an element within the input tensor,
+ * that element will be modified when the result is assigned.
+ *
+ * @note
+ * The output variable is assigned only after all validation and
+ * intermediate arithmetic operations have completed successfully.
+ *
+ * @par Example: Population Standard Deviation
+ * @code{.c}
+ * float_tensor_t* arr = _make_float_array(8u, false);
+ *
+ * if (arr != NULL) {
+ *     push_back_float_array(arr, 10.0f);
+ *     push_back_float_array(arr, 20.0f);
+ *     push_back_float_array(arr, 30.0f);
+ *     push_back_float_array(arr, 40.0f);
+ *
+ *     float value = 0.0f;
+ *
+ *     error_code_t err = stdev_float_tensor(
+ *         arr,
+ *         STDEV_POPULATION,
+ *         &value
+ *     );
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Population standard deviation: %.6f\n",
+ *                (double)value);
+ *     }
+ *
+ *     return_float_tensor(arr);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Population standard deviation: 11.180340
+ * @endcode
+ *
+ * @par Example: Sample Standard Deviation
+ * @code{.c}
+ * float_tensor_t* arr = _make_float_array(8u, false);
+ *
+ * if (arr != NULL) {
+ *     push_back_float_array(arr, 10.0f);
+ *     push_back_float_array(arr, 20.0f);
+ *     push_back_float_array(arr, 30.0f);
+ *     push_back_float_array(arr, 40.0f);
+ *
+ *     float value = 0.0f;
+ *
+ *     error_code_t err = stdev_float_tensor(
+ *         arr,
+ *         STDEV_SAMPLE,
+ *         &value
+ *     );
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sample standard deviation: %.6f\n",
+ *                (double)value);
+ *     }
+ *
+ *     return_float_tensor(arr);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sample standard deviation: 12.909945
+ * @endcode
+ *
+ * @see stdev_type_t
+ * @see sum_float_tensor
+ * @see avg_float_tensor
+ * @see min_float_tensor
+ * @see max_float_tensor
+ * @see stdev_double_tensor
+ * @see stdev_ldouble_tensor
+ * @see push_back_float_array
+ * @see return_float_tensor
+ */
+error_code_t stdev_float_tensor(
+    const float_tensor_t* t,
+    stdev_type_t type,
+    float* value
+);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

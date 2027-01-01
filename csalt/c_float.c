@@ -16,6 +16,7 @@
 #include "c_dtypes.h"
 
 #include <float.h>
+#include <math.h>
 
 #if defined(__AVX512BW__)
 #  include "simd_avx512_float.inl"
@@ -406,6 +407,69 @@ error_code_t avg_float_tensor(
     if (sum_error != NO_ERROR) return sum_error;
 
     *value = sum / (float)t->base->len;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+error_code_t stdev_float_tensor(
+    const float_tensor_t* t,
+    stdev_type_t type,
+    float* value
+) {
+    if (t == NULL || value == NULL) {
+        return NULL_POINTER;
+    }
+
+    if (t->base == NULL) {
+        return NULL_POINTER;
+    }
+
+    if (t->base->data == NULL || t->base->len == 0u) {
+        return EMPTY;
+    }
+
+    if (type != STDEV_POPULATION && type != STDEV_SAMPLE) {
+        return INVALID_ARG;
+    }
+
+    const size_t len = t->base->len;
+
+    if (type == STDEV_SAMPLE && len < 2u) {
+        return INVALID_ARG;
+    }
+
+    float mean = 0.0f;
+
+    const error_code_t avg_error = avg_float_tensor(t, &mean);
+
+    if (avg_error != NO_ERROR) {
+        return avg_error;
+    }
+
+    const float* data = (const float*)t->base->data;
+
+    float sum_squared = 0.0f;
+
+    const error_code_t squared_error =
+        simd_sum_squared_dev_float(
+            data,
+            len,
+            mean,
+            &sum_squared
+        );
+
+    if (squared_error != NO_ERROR) {
+        return squared_error;
+    }
+
+    const size_t divisor = (type == STDEV_SAMPLE)
+        ? (len - 1u)
+        : len;
+
+    const float variance = sum_squared / (float)divisor;
+
+    *value = sqrtf(variance);
 
     return NO_ERROR;
 }

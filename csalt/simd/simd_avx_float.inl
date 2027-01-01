@@ -507,6 +507,197 @@ static inline error_code_t simd_sum_float(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_checked_accumulate(
+    float* sum,
+    float element,
+    float mean
+) {
+    const float deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+
+        return false;
+    }
+
+    const float squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const float next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t _stdev_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float mean,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_float_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const float next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_avx_overflow(
+    __m256 a,
+    __m256 b,
+    __m256 result
+) {
+    const __m256 sign = _mm256_set1_ps(-0.0f);
+    const __m256 inf = _mm256_set1_ps(INFINITY);
+
+    const __m256 abs_a =
+        _mm256_andnot_ps(sign, a);
+
+    const __m256 abs_b =
+        _mm256_andnot_ps(sign, b);
+
+    const __m256 abs_result =
+        _mm256_andnot_ps(sign, result);
+
+    const __m256 finite_a =
+        _mm256_cmp_ps(abs_a, inf, _CMP_LT_OQ);
+
+    const __m256 finite_b =
+        _mm256_cmp_ps(abs_b, inf, _CMP_LT_OQ);
+
+    const __m256 infinite_result =
+        _mm256_cmp_ps(abs_result, inf, _CMP_EQ_OQ);
+
+    const __m256 finite_inputs =
+        _mm256_and_ps(finite_a, finite_b);
+
+    const __m256 overflow =
+        _mm256_and_ps(finite_inputs, infinite_result);
+
+    return _mm256_movemask_ps(overflow) != 0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_float(
+    const float* data,
+    size_t len,
+    float mean,
+    float* value
+) {
+    const size_t lanes = 8u;
+    size_t i = 0u;
+
+    const __m256 vmean = _mm256_set1_ps(mean);
+
+    __m256 vsum = _mm256_setzero_ps();
+
+    for (; (len - i) >= lanes; i += lanes) {
+        const __m256 elements =
+            _mm256_loadu_ps(data + i);
+
+        const __m256 deviation =
+            _mm256_sub_ps(elements, vmean);
+
+        if (_stdev_float_avx_overflow(
+                elements,
+                vmean,
+                deviation)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        const __m256 squared =
+            _mm256_mul_ps(deviation, deviation);
+
+        if (_stdev_float_avx_overflow(
+                deviation,
+                deviation,
+                squared)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        const __m256 next =
+            _mm256_add_ps(vsum, squared);
+
+        if (_stdev_float_avx_overflow(
+                vsum,
+                squared,
+                next)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        vsum = next;
+    }
+
+    float partial[8];
+
+    _mm256_storeu_ps(partial, vsum);
+
+    float sum = 0.0f;
+
+    if (!_stdev_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _stdev_float_tail(
+        data,
+        i,
+        len,
+        mean,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX_FLOAT_INL */

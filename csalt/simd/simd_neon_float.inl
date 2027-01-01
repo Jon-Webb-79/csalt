@@ -428,6 +428,219 @@ static inline error_code_t simd_sum_float(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_checked_accumulate(
+    float* sum,
+    float element,
+    float mean
+) {
+    const float deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+
+        return false;
+    }
+
+    const float squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const float next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t _stdev_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float mean,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_float_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const float next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_neon_overflow(
+    float32x4_t a,
+    float32x4_t b,
+    float32x4_t result
+) {
+    const float32x4_t inf =
+        vdupq_n_f32(INFINITY);
+
+    const float32x4_t abs_a =
+        vabsq_f32(a);
+
+    const float32x4_t abs_b =
+        vabsq_f32(b);
+
+    const float32x4_t abs_result =
+        vabsq_f32(result);
+
+    const uint32x4_t finite_a =
+        vcltq_f32(abs_a, inf);
+
+    const uint32x4_t finite_b =
+        vcltq_f32(abs_b, inf);
+
+    const uint32x4_t infinite_result =
+        vceqq_f32(abs_result, inf);
+
+    const uint32x4_t finite_inputs =
+        vandq_u32(finite_a, finite_b);
+
+    const uint32x4_t overflow =
+        vandq_u32(finite_inputs, infinite_result);
+
+#if defined(__aarch64__)
+
+    return vmaxvq_u32(overflow) != 0u;
+
+#else
+
+    const uint32x2_t low =
+        vget_low_u32(overflow);
+
+    const uint32x2_t high =
+        vget_high_u32(overflow);
+
+    const uint32x2_t combined =
+        vorr_u32(low, high);
+
+    return (
+        vget_lane_u32(combined, 0) |
+        vget_lane_u32(combined, 1)
+    ) != 0u;
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_float(
+    const float* data,
+    size_t len,
+    float mean,
+    float* value
+) {
+    const size_t lanes = 4u;
+    size_t i = 0u;
+
+    const float32x4_t vmean =
+        vdupq_n_f32(mean);
+
+    float32x4_t vsum =
+        vdupq_n_f32(0.0f);
+
+    for (; (len - i) >= lanes; i += lanes) {
+        const float32x4_t elements =
+            vld1q_f32(data + i);
+
+        const float32x4_t deviation =
+            vsubq_f32(elements, vmean);
+
+        if (_stdev_float_neon_overflow(
+                elements,
+                vmean,
+                deviation)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        const float32x4_t squared =
+            vmulq_f32(deviation, deviation);
+
+        if (_stdev_float_neon_overflow(
+                deviation,
+                deviation,
+                squared)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        const float32x4_t next =
+            vaddq_f32(vsum, squared);
+
+        if (_stdev_float_neon_overflow(
+                vsum,
+                squared,
+                next)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        vsum = next;
+    }
+
+    float partial[4];
+
+    vst1q_f32(partial, vsum);
+
+    float sum = 0.0f;
+
+    if (!_stdev_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _stdev_float_tail(
+        data,
+        i,
+        len,
+        mean,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_FLOAT_INL */

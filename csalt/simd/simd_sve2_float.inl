@@ -382,6 +382,218 @@ static inline error_code_t simd_sum_float(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_checked_accumulate(
+    float* sum,
+    float element,
+    float mean
+) {
+    const float deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+
+        return false;
+    }
+
+    const float squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const float next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t _stdev_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float mean,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_float_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const float next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_float_sve_overflow(
+    svbool_t pg,
+    svfloat32_t a,
+    svfloat32_t b,
+    svfloat32_t result
+) {
+    const svfloat32_t inf =
+        svdup_n_f32(INFINITY);
+
+    const svfloat32_t abs_a =
+        svabs_f32_x(pg, a);
+
+    const svfloat32_t abs_b =
+        svabs_f32_x(pg, b);
+
+    const svfloat32_t abs_result =
+        svabs_f32_x(pg, result);
+
+    const svbool_t finite_a =
+        svcmplt_f32(pg, abs_a, inf);
+
+    const svbool_t finite_b =
+        svcmplt_f32(pg, abs_b, inf);
+
+    const svbool_t infinite_result =
+        svcmpeq_f32(pg, abs_result, inf);
+
+    const svbool_t finite_inputs =
+        svand_b_z(pg, finite_a, finite_b);
+
+    const svbool_t overflow =
+        svand_b_z(
+            pg,
+            finite_inputs,
+            infinite_result
+        );
+
+    return svptest_any(pg, overflow);
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_float(
+    const float* data,
+    size_t len,
+    float mean,
+    float* value
+) {
+    const size_t lanes = (size_t)svcntw();
+    size_t i = 0u;
+
+    const svbool_t pg = svptrue_b32();
+
+    const svfloat32_t vmean =
+        svdup_n_f32(mean);
+
+    svfloat32_t vsum =
+        svdup_n_f32(0.0f);
+
+    for (; (len - i) >= lanes; i += lanes) {
+        const svfloat32_t elements =
+            svld1_f32(pg, data + i);
+
+        const svfloat32_t deviation =
+            svsub_f32_x(pg, elements, vmean);
+
+        if (_stdev_float_sve_overflow(
+                pg,
+                elements,
+                vmean,
+                deviation)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        const svfloat32_t squared =
+            svmul_f32_x(
+                pg,
+                deviation,
+                deviation
+            );
+
+        if (_stdev_float_sve_overflow(
+                pg,
+                deviation,
+                deviation,
+                squared)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        const svfloat32_t next =
+            svadd_f32_x(pg, vsum, squared);
+
+        if (_stdev_float_sve_overflow(
+                pg,
+                vsum,
+                squared,
+                next)) {
+
+            return NUMERIC_OVERFLOW;
+        }
+
+        vsum = next;
+    }
+
+    /*
+     * Maximum SVE vector length:
+     *
+     * 2048 bits / 32 bits = 64 float elements.
+     */
+    float partial[64];
+
+    svst1_f32(pg, partial, vsum);
+
+    float sum = 0.0f;
+
+    if (!_stdev_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _stdev_float_tail(
+        data,
+        i,
+        len,
+        mean,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE2_FLOAT_INL */

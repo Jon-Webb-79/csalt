@@ -1702,6 +1702,33 @@ error_code_t sum_double_tensor(const double_tensor_t* t,
  */
 error_code_t avg_double_tensor(const double_tensor_t* t,
                                double* value);
+// -------------------------------------------------------------------------------- 
+
+#ifndef CSALT_STDEV_TYPE_DEFINED
+#define CSALT_STDEV_TYPE_DEFINED
+
+/**
+ * @brief Specifies the type of standard deviation to calculate.
+ *
+ * @details
+ * Determines whether the variance calculation is normalized by
+ * the total number of elements (population) or by the total
+ * number of elements minus one (sample).
+ *
+ * Population standard deviation requires at least one element,
+ * whereas sample standard deviation requires at least two
+ * elements.
+ *
+ * @see stdev_float_tensor
+ * @see stdev_double_tensor
+ * @see stdev_ldouble_tensor
+ */
+typedef enum {
+    STDEV_POPULATION = 0, /**< Normalize variance by N. */
+    STDEV_SAMPLE     = 1  /**< Normalize variance by N - 1. */
+} stdev_type_t;
+
+#endif /* CSALT_STDEV_TYPE_DEFINED */
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

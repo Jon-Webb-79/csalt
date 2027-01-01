@@ -1,4 +1,4 @@
-1. stdev
+1. stdev (double, ldouble)
 2. cumulative_sum
 
 avx2
