@@ -383,6 +383,24 @@ error_code_t sum_double_tensor(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t avg_double_tensor(
+    const double_tensor_t* t,
+    double* value
+) {
+    if (value == NULL) return NULL_POINTER;
+
+    double sum = 0.0;
+
+    const error_code_t sum_error = sum_double_tensor(t, &sum);
+
+    if (sum_error != NO_ERROR) return sum_error;
+
+    *value = sum / (double)t->base->len;
+
+    return NO_ERROR;
+}
 // ================================================================================
 // ================================================================================
 // eof

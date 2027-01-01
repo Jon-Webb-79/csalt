@@ -44794,6 +44794,509 @@ static void test_sum_float_tensor_fp_environment(void** state) {
     assert_true(isinf(result));
     assert_false(signbit(result));
 }
+// -------------------------------------------------------------------------------- 
+
+#define AVG_FLOAT_TEST_SENTINEL (-12345.625f)
+// ================================================================================
+
+static void _check_avg_float_tensor(
+    const float* data,
+    size_t len,
+    error_code_t expected_error,
+    float expected_value
+) {
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_float_array(arr, data[i]);
+    }
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = avg_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, expected_error);
+
+    if (expected_error != NO_ERROR) {
+        assert_true(value == AVG_FLOAT_TEST_SENTINEL);
+    } else if (isnan(expected_value)) {
+        assert_true(isnan(value));
+    } else if (isinf(expected_value)) {
+        assert_true(isinf(value));
+
+        assert_true(
+            (signbit(value) != 0) ==
+            (signbit(expected_value) != 0)
+        );
+    } else {
+        assert_true(isfinite(value));
+        assert_true(value == expected_value);
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_null_tensor(void** state) {
+    (void)state;
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    assert_int_equal(
+        avg_float_tensor(NULL, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == AVG_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_avg_float_tensor_null_value(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, 10.0f);
+
+    const error_code_t err = avg_float_tensor(arr, NULL);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NULL_POINTER);
+}
+// ================================================================================
+
+static void test_avg_float_tensor_null_base(void** state) {
+    (void)state;
+
+    float_tensor_t arr = {0};
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    assert_int_equal(
+        avg_float_tensor(&arr, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == AVG_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_avg_float_tensor_null_data(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, 10.0f);
+
+    void* original_data = arr->base->data;
+
+    arr->base->data = NULL;
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = avg_float_tensor(arr, &value);
+
+    arr->base->data = original_data;
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_true(value == AVG_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_avg_float_tensor_empty(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = avg_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_true(value == AVG_FLOAT_TEST_SENTINEL);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_positive_overflow(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        FLT_MAX
+    };
+
+    _check_avg_float_tensor(
+        data,
+        2u,
+        NUMERIC_OVERFLOW,
+        0.0f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_negative_overflow(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_avg_float_tensor(
+        data,
+        2u,
+        NUMERIC_OVERFLOW,
+        0.0f
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_single_element(void** state) {
+    (void)state;
+
+    const float data[] = {42.5f};
+
+    _check_avg_float_tensor(
+        data, 1u, NO_ERROR, 42.5f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_all_zeros(void** state) {
+    (void)state;
+
+    const float data[128] = {0.0f};
+
+    _check_avg_float_tensor(
+        data, 128u, NO_ERROR, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_all_equal(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = 7.5f;
+    }
+
+    _check_avg_float_tensor(
+        data, 128u, NO_ERROR, 7.5f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_all_positive(void** state) {
+    (void)state;
+
+    const float data[] = {
+        10.0f,
+        20.0f,
+        30.0f,
+        40.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 4u, NO_ERROR, 25.0f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_all_negative(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -10.0f,
+        -20.0f,
+        -30.0f,
+        -40.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 4u, NO_ERROR, -25.0f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_mixed_signs(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -10.0f,
+        20.0f,
+        -30.0f,
+        40.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 4u, NO_ERROR, 5.0f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_fractional_result(void** state) {
+    (void)state;
+
+    const float data[] = {
+        1.0f,
+        2.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 2u, NO_ERROR, 1.5f
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_nonterminating_result(void** state) {
+    (void)state;
+
+    const float data[] = {
+        1.0f,
+        1.0f,
+        2.0f
+    };
+
+    const float expected = 4.0f / 3.0f;
+
+    _check_avg_float_tensor(
+        data, 3u, NO_ERROR, expected
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_single_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX
+    };
+
+    _check_avg_float_tensor(
+        data, 1u, NO_ERROR, FLT_MAX
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_max_with_zero(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        0.0f
+    };
+
+    const float expected = FLT_MAX * 0.5f;
+
+    _check_avg_float_tensor(
+        data, 2u, NO_ERROR, expected
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_native_precision(void** state) {
+    (void)state;
+
+    /*
+     * The exact mathematical mean is halfway between
+     * 1.0f and the next representable float value.
+     *
+     * Under round-to-nearest, ties-to-even arithmetic,
+     * the expected result is 1.0f.
+     */
+    const float data1[] = {
+        1.0f,
+        1.0f + FLT_EPSILON
+    };
+
+    _check_avg_float_tensor(
+        data1, 2u, NO_ERROR, 1.0f
+    );
+
+    /*
+     * Verify that a representable increment in the
+     * arithmetic mean is preserved.
+     */
+    const float data2[] = {
+        1.0f,
+        1.0f + (2.0f * FLT_EPSILON)
+    };
+
+    const float expected = 1.0f + FLT_EPSILON;
+
+    _check_avg_float_tensor(
+        data2, 2u, NO_ERROR, expected
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_division_underflow(void** state) {
+    (void)state;
+
+    /*
+     * FLT_TRUE_MIN is the smallest positive representable
+     * float value.
+     *
+     * Dividing this value by two rounds to zero under
+     * round-to-nearest, ties-to-even arithmetic on
+     * IEEE 754 binary32 platforms.
+     *
+     * Arithmetic underflow does not constitute an error.
+     */
+    const float positive[] = {
+        FLT_TRUE_MIN,
+        0.0f
+    };
+
+    _check_avg_float_tensor(
+        positive, 2u, NO_ERROR, 0.0f
+    );
+
+    const float negative[] = {
+        -FLT_TRUE_MIN,
+        0.0f
+    };
+
+    _check_avg_float_tensor(
+        negative, 2u, NO_ERROR, 0.0f
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_unused_capacity(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(128u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, 10.0f);
+    push_back_float_array(arr, 20.0f);
+    push_back_float_array(arr, 30.0f);
+    push_back_float_array(arr, 40.0f);
+
+    const size_t actual_len = arr->base->len;
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = avg_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(actual_len, 4u);
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 25.0f);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_preserves_input(void** state) {
+    (void)state;
+
+    const size_t len = 65u;
+
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_float_array(
+            arr,
+            (float)(i + 1u)
+        );
+    }
+
+    float value = AVG_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = avg_float_tensor(arr, &value);
+
+    const size_t actual_len = arr->base->len;
+
+    const float* data =
+        (const float*)arr->base->data;
+
+    bool unchanged = actual_len == len;
+
+    if (unchanged) {
+        for (size_t i = 0u; i < len; ++i) {
+            if (data[i] != (float)(i + 1u)) {
+                unchanged = false;
+                break;
+            }
+        }
+    }
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(actual_len, len);
+    assert_true(unchanged);
+    assert_true(value == 33.0f);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_avg_float_tensor_positive_infinity(void** state) {
+    (void)state;
+
+    const float data[] = {
+        INFINITY,
+        10.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 2u, NO_ERROR, INFINITY
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_negative_infinity(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -INFINITY,
+        10.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 2u, NO_ERROR, -INFINITY
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_opposite_infinities(void** state) {
+    (void)state;
+
+    const float data[] = {
+        INFINITY,
+        -INFINITY
+    };
+
+    _check_avg_float_tensor(
+        data, 2u, NO_ERROR, NAN
+    );
+}
+// ================================================================================
+
+static void test_avg_float_tensor_nan(void** state) {
+    (void)state;
+
+    const float data[] = {
+        NAN,
+        10.0f
+    };
+
+    _check_avg_float_tensor(
+        data, 2u, NO_ERROR, NAN
+    );
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -45303,6 +45806,41 @@ const struct CMUnitTest test_float_tensor[] = {
     cmocka_unit_test(test_sum_float_tensor_reference_large),
     cmocka_unit_test(test_sum_float_tensor_reference_random),
     cmocka_unit_test(test_sum_float_tensor_reference_vector_boundaries),
+
+    /* Average: Input validation and error propagation */
+    cmocka_unit_test(test_avg_float_tensor_null_tensor),
+    cmocka_unit_test(test_avg_float_tensor_null_value),
+    cmocka_unit_test(test_avg_float_tensor_null_base),
+    cmocka_unit_test(test_avg_float_tensor_null_data),
+    cmocka_unit_test(test_avg_float_tensor_empty),
+    cmocka_unit_test(test_avg_float_tensor_positive_overflow),
+    cmocka_unit_test(test_avg_float_tensor_negative_overflow),
+
+    /* Average: Arithmetic correctness */
+    cmocka_unit_test(test_avg_float_tensor_single_element),
+    cmocka_unit_test(test_avg_float_tensor_all_zeros),
+    cmocka_unit_test(test_avg_float_tensor_all_equal),
+    cmocka_unit_test(test_avg_float_tensor_all_positive),
+    cmocka_unit_test(test_avg_float_tensor_all_negative),
+    cmocka_unit_test(test_avg_float_tensor_mixed_signs),
+    cmocka_unit_test(test_avg_float_tensor_fractional_result),
+    cmocka_unit_test(test_avg_float_tensor_nonterminating_result),
+
+    /* Average: Numerical boundaries and precision */
+    cmocka_unit_test(test_avg_float_tensor_single_max),
+    cmocka_unit_test(test_avg_float_tensor_max_with_zero),
+    cmocka_unit_test(test_avg_float_tensor_native_precision),
+    cmocka_unit_test(test_avg_float_tensor_division_underflow),
+
+    /* Average: Floating-point special values */
+    cmocka_unit_test(test_avg_float_tensor_positive_infinity),
+    cmocka_unit_test(test_avg_float_tensor_negative_infinity),
+    cmocka_unit_test(test_avg_float_tensor_opposite_infinities),
+    cmocka_unit_test(test_avg_float_tensor_nan),
+
+    /* Average: Tensor integrity */
+    cmocka_unit_test(test_avg_float_tensor_unused_capacity),
+    cmocka_unit_test(test_avg_float_tensor_preserves_input),
 };
 
 const size_t test_float_tensor_count = sizeof(test_float_tensor) /

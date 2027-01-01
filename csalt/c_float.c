@@ -391,6 +391,24 @@ error_code_t sum_float_tensor(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t avg_float_tensor(
+    const float_tensor_t* t,
+    float* value
+) {
+    if (value == NULL) return NULL_POINTER;
+
+    float sum = 0.0f;
+
+    const error_code_t sum_error = sum_float_tensor(t, &sum);
+
+    if (sum_error != NO_ERROR) return sum_error;
+
+    *value = sum / (float)t->base->len;
+
+    return NO_ERROR;
+}
 // ================================================================================
 // ================================================================================
 // eof

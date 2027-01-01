@@ -413,6 +413,24 @@ error_code_t sum_ldouble_tensor(
 
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t avg_ldouble_tensor(
+    const ldouble_tensor_t* t,
+    long double* value
+) {
+    if (value == NULL) return NULL_POINTER;
+
+    long double sum = 0.0L;
+
+    const error_code_t sum_error = sum_ldouble_tensor(t, &sum);
+
+    if (sum_error != NO_ERROR) return sum_error;
+
+    *value = sum / (long double)t->base->len;
+
+    return NO_ERROR;
+}
 // ================================================================================
 // ================================================================================
 // eof

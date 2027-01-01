@@ -1415,6 +1415,293 @@ error_code_t max_double_tensor(const double_tensor_t* t, double* value);
  */
 error_code_t sum_double_tensor(const double_tensor_t* t,
                                double* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the arithmetic mean of all elements in a
+ *        double-precision floating-point tensor.
+ *
+ * Computes the arithmetic mean of the elements in the specified
+ * tensor by dividing the sum of all elements by the logical
+ * number of elements in the tensor.
+ *
+ * The summation operation is performed using sum_double_tensor(),
+ * which utilizes architecture-specific SIMD instructions where
+ * supported and scalar arithmetic otherwise.
+ *
+ * All arithmetic is performed using native double precision.
+ * No explicit widening to long double precision or narrowing
+ * to float precision is performed.
+ *
+ * @param[in] t Pointer to the double tensor whose arithmetic
+ *              mean is to be computed.
+ * @param[out] value Pointer to a double variable in which the
+ *                   computed arithmetic mean will be stored
+ *                   upon successful completion.
+ *
+ * @return error_code_t Status code indicating the result of
+ *         the operation.
+ *
+ * @retval NO_ERROR The arithmetic mean was successfully computed
+ *                  and stored in the variable referenced by value.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval NUMERIC_OVERFLOW Numerical overflow was detected during
+ *                          the underlying summation operation.
+ *
+ * @par Mathematical Definition
+ * The arithmetic mean is defined as:
+ *
+ * @f[
+ *     \bar{x} = \frac{1}{n}\sum_{i=0}^{n-1} x_i
+ * @f]
+ *
+ * where:
+ *
+ * - @f$ \bar{x} @f$ is the arithmetic mean.
+ * - @f$ n @f$ is the logical number of tensor elements.
+ * - @f$ x_i @f$ is the tensor element at index i.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - Numerical overflow is detected by sum_double_tensor()
+ *     during the accumulation of tensor elements.
+ *
+ * Errors returned by sum_double_tensor() are propagated directly
+ * to the caller without modifying the output variable.
+ *
+ * @par Numerical Precision
+ * The summation and division operations utilize native double
+ * arithmetic without explicit conversion to a higher- or
+ * lower-precision floating-point data type.
+ *
+ * Floating-point summation is not associative. Consequently,
+ * the computed arithmetic mean may be affected by rounding
+ * errors, cancellation, loss of significance, and the order
+ * in which tensor elements are accumulated.
+ *
+ * The underlying summation order may vary depending on the
+ * selected SIMD architecture and register width. Bit-for-bit
+ * numerical equivalence across architectures is not guaranteed.
+ *
+ * The logical tensor length is explicitly converted from size_t
+ * to double before performing the division.
+ *
+ * On IEEE 754 binary64 platforms, integer tensor lengths greater
+ * than 2^53 may not be exactly representable as double values.
+ * Consequently, conversion of the tensor length may introduce
+ * additional rounding error into the computed arithmetic mean.
+ *
+ * No compensated summation, extended-precision accumulation,
+ * or overflow-resistant averaging algorithm is utilized.
+ *
+ * @par Numerical Overflow Behavior
+ * Numerical overflow detection is inherited from
+ * sum_double_tensor().
+ *
+ * An intermediate summation operation may overflow even when
+ * the final exact mathematical arithmetic mean would be
+ * representable by the double data type.
+ *
+ * For example, a tensor containing two elements equal to
+ * DBL_MAX has a mathematical arithmetic mean of DBL_MAX.
+ * However, summing the two elements produces numerical overflow
+ * under the documented floating-point environment.
+ *
+ * In this situation, the function returns NUMERIC_OVERFLOW
+ * without performing the division and without modifying the
+ * caller's output variable.
+ *
+ * @warning This function does not guarantee successful
+ *          computation of every mathematically representable
+ *          arithmetic mean. The underlying summation must
+ *          complete successfully before division is performed.
+ *
+ * @par Floating-Point Special Values
+ * Provided that no numerical overflow is detected during
+ * summation, the following behavior applies under IEEE 754
+ * floating-point arithmetic:
+ *
+ * - Positive infinity produces a positive infinite mean.
+ * - Negative infinity produces a negative infinite mean.
+ * - Positive and negative infinity in the same tensor produce
+ *   a NaN result.
+ * - NaN supplied as a tensor element propagates to the result.
+ * - Arithmetic underflow does not independently constitute
+ *   an error.
+ * - Subnormal results are permitted, subject to the target
+ *   floating-point environment.
+ *
+ * Infinity explicitly supplied as a tensor element does not
+ * independently constitute numerical overflow.
+ *
+ * @par Floating-Point Environment Requirements
+ * The numerical behavior described by this function assumes
+ * the same floating-point environment requirements documented
+ * by sum_double_tensor(), including:
+ *
+ * - IEEE 754-compatible binary64 arithmetic.
+ * - Round-to-nearest, ties-to-even rounding mode.
+ * - Disabled floating-point exception traps.
+ * - Compiler optimizations that preserve NaN and infinity
+ *   semantics.
+ * - Compiler optimizations that preserve the intended native
+ *   floating-point precision.
+ *
+ * Compiler options such as -ffast-math, -ffinite-math-only,
+ * and -Ofast may invalidate numerical overflow detection
+ * and special-value handling.
+ *
+ * Processor-specific flush-to-zero and denormals-are-zero
+ * modes may affect subnormal inputs and results.
+ *
+ * Floating-point exception status flags are not cleared
+ * or restored by this function.
+ *
+ * @par Architecture Compatibility
+ * SIMD acceleration is inherited from sum_double_tensor().
+ * No additional architecture-specific SIMD implementation
+ * is required to compute the arithmetic mean.
+ *
+ * Platforms without native double-precision SIMD support
+ * utilize the scalar summation implementation.
+ *
+ * The final division is performed using scalar double
+ * arithmetic.
+ *
+ * @note The input tensor is not modified by this operation,
+ *       provided the output variable does not alias tensor
+ *       storage.
+ * @note If an error is returned, the variable referenced by
+ *       value remains unchanged, provided value is a valid
+ *       pointer.
+ * @note A non-empty tensor containing a single finite element
+ *       returns that element as its arithmetic mean, subject
+ *       to the floating-point environment.
+ * @note A non-empty tensor containing only zero-valued
+ *       elements returns an arithmetic mean of zero.
+ * @note The sign of a zero-valued result is not guaranteed.
+ * @note Only elements within the logical length of the tensor
+ *       are included. Unused allocated capacity is ignored.
+ * @note Division by zero is prevented by the validation
+ *       performed by sum_double_tensor().
+ * @note Conversion of the tensor length to double may introduce
+ *       rounding error for sufficiently large tensors.
+ * @note No additional traversal of the tensor is performed
+ *       after summation.
+ * @note This function does not allocate or deallocate dynamic
+ *       memory.
+ * @note This function does not utilize variable-length arrays
+ *       or recursion.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of elements in the tensor.
+ *
+ * The computational complexity is dominated by the underlying
+ * summation operation. Only one additional scalar division
+ * is required after successful summation.
+ *
+ * @par Space Complexity
+ * O(1), as auxiliary storage requirements are independent
+ * of the number of tensor elements.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include "c_double.h"
+ *
+ * double_tensor_t* t = _make_double_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_double_array(t, 10.0);
+ *     push_back_double_array(t, 20.0);
+ *     push_back_double_array(t, 30.0);
+ *     push_back_double_array(t, 40.0);
+ *
+ *     double value = 0.0;
+ *
+ *     error_code_t err = avg_double_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Average: %.2f\n", value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor average.\n");
+ *     }
+ *
+ *     return_double_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Average: 25.00
+ * @endcode
+ *
+ * @par Numerical Overflow Example
+ * @code{.c}
+ * #include <float.h>
+ *
+ * double_tensor_t* t = _make_double_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_double_array(t, DBL_MAX);
+ *     push_back_double_array(t, DBL_MAX);
+ *
+ *     double value = 123.0;
+ *
+ *     error_code_t err = avg_double_tensor(t, &value);
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         // value remains equal to 123.0.
+ *     }
+ *
+ *     return_double_tensor(t);
+ * }
+ * @endcode
+ *
+ * @par Numerical Boundary Behavior
+ * The following examples assume the documented floating-point
+ * environment.
+ *
+ * | Tensor Elements       | Return Code      | Result      |
+ * |-----------------------|------------------|-------------|
+ * | 10.0, 20.0            | NO_ERROR         | 15.0        |
+ * | -10.0, -20.0          | NO_ERROR         | -15.0       |
+ * | 10.0, -10.0           | NO_ERROR         | Zero        |
+ * | 0.0, 0.0              | NO_ERROR         | Zero        |
+ * | DBL_MAX               | NO_ERROR         | DBL_MAX     |
+ * | DBL_MAX, 0.0          | NO_ERROR         | DBL_MAX / 2 |
+ * | DBL_MAX, DBL_MAX      | NUMERIC_OVERFLOW | Unchanged   |
+ * | -DBL_MAX, -DBL_MAX    | NUMERIC_OVERFLOW | Unchanged   |
+ * | INFINITY, 1.0         | NO_ERROR         | INFINITY    |
+ * | -INFINITY, 1.0        | NO_ERROR         | -INFINITY   |
+ * | INFINITY, -INFINITY   | NO_ERROR         | NaN         |
+ * | NAN, 1.0              | NO_ERROR         | NaN         |
+ *
+ * @see sum_double_tensor
+ * @see min_double_tensor
+ * @see max_double_tensor
+ * @see avg_float_tensor
+ * @see avg_ldouble_tensor
+ * @see push_back_double_array
+ * @see return_double_tensor
+ */
+error_code_t avg_double_tensor(const double_tensor_t* t,
+                               double* value);
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

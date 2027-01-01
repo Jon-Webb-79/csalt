@@ -108,6 +108,8 @@ Utility Operations
 
 .. doxygenfunction:: sum_double_tensor
 
+.. doxygenfunction:: avg_double_tensor
+
 Introspection
 -------------
 

@@ -108,6 +108,8 @@ Utility Operations
 
 .. doxygenfunction:: sum_float_tensor
 
+.. doxygenfunction:: avg_float_tensor
+
 Introspection
 -------------
 
