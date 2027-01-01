@@ -1286,6 +1286,321 @@ static inline error_code_t get_float_tensor_nd_index(const float_tensor_t* t,
  * @see min_float_tensor
  */
 error_code_t max_float_tensor(const float_tensor_t* t, float* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Computes the sum of all elements in a single-precision
+ *        floating-point tensor.
+ *
+ * Computes the arithmetic sum of all elements in the specified
+ * tensor using native single-precision floating-point arithmetic.
+ * The operation utilizes SIMD acceleration when supported by the
+ * target architecture, with a portable scalar implementation
+ * provided as a fallback.
+ *
+ * All accumulation, horizontal reduction, and scalar remainder
+ * operations utilize the float data type without explicit widening
+ * to double or long double precision. This preserves the requested
+ * arithmetic precision and avoids introducing dependencies on
+ * higher-precision floating-point hardware.
+ *
+ * Numerical overflow detection is performed throughout the
+ * summation operation, including SIMD lane accumulation,
+ * horizontal reduction, and scalar remainder processing.
+ *
+ * Numerical overflow is detected when the addition of two finite
+ * floating-point operands produces positive or negative infinity.
+ * If numerical overflow is detected, the operation terminates
+ * immediately and returns NUMERIC_OVERFLOW without modifying the
+ * caller's output variable.
+ *
+ * Unlike integer summation, floating-point summation is subject
+ * to rounding errors and is not associative. Consequently, the
+ * computed result and numerical overflow behavior may vary
+ * between scalar and SIMD implementations due to differences
+ * in the order of arithmetic operations.
+ *
+ * @param[in] t Pointer to the single-precision floating-point
+ *              tensor whose elements are to be summed.
+ * @param[out] value Pointer to a float variable in which the
+ *                   computed sum will be stored upon successful
+ *                   completion.
+ *
+ * @return error_code_t Status code indicating the result of
+ *         the operation.
+ *
+ * @retval NO_ERROR The summation operation completed successfully
+ *                  and the result was stored in the variable
+ *                  referenced by value. The result may be finite,
+ *                  infinite, or NaN according to the supplied
+ *                  tensor elements and floating-point arithmetic.
+ * @retval NULL_POINTER A required pointer is NULL.
+ * @retval EMPTY The tensor contains no accessible elements.
+ * @retval NUMERIC_OVERFLOW An addition of two finite floating-point
+ *                          operands produced positive or negative
+ *                          infinity during accumulation or reduction.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The tensor pointer (t) is NULL.
+ *   - The output pointer (value) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - Positive numerical overflow occurs during SIMD lane
+ *     accumulation.
+ *   - Negative numerical overflow occurs during SIMD lane
+ *     accumulation.
+ *   - Numerical overflow occurs during horizontal reduction
+ *     of SIMD accumulator lanes.
+ *   - Numerical overflow occurs during scalar accumulation
+ *     or scalar remainder processing.
+ *
+ * @par Floating-Point Special Values
+ * Infinity and NaN supplied as tensor elements are supported
+ * according to IEEE 754 floating-point arithmetic.
+ *
+ * Provided that no finite arithmetic overflow is detected during
+ * the operation, the following behavior applies:
+ *
+ * - Positive infinity combined with finite values produces
+ *   positive infinity.
+ * - Negative infinity combined with finite values produces
+ *   negative infinity.
+ * - Positive infinity combined with negative infinity
+ *   produces NaN.
+ * - NaN propagates through the summation operation.
+ * - Arithmetic underflow does not independently constitute
+ *   an error.
+ * - Subnormal results are permitted, subject to the floating-point
+ *   environment and target architecture.
+ *
+ * Infinity explicitly supplied as a tensor element does not
+ * independently constitute numerical overflow.
+ *
+ * @par Numerical Precision
+ * All arithmetic is expressed using the float data type.
+ * No explicit conversions to double or long double are performed.
+ *
+ * The implementation does not utilize compensated summation,
+ * extended-precision accumulators, or exact mathematical
+ * accumulation.
+ *
+ * Consequently, the computed result may be affected by rounding
+ * errors, cancellation, loss of significance, and the order
+ * in which tensor elements are accumulated.
+ *
+ * Bit-for-bit numerical equivalence between different SIMD
+ * architectures and the scalar implementation is not guaranteed.
+ *
+ * @par Numerical Overflow Behavior
+ * Numerical overflow is detected during the arithmetic operations
+ * actually performed by the selected implementation rather than
+ * by evaluating the final exact mathematical sum.
+ *
+ * An intermediate arithmetic operation may overflow even when
+ * the final exact mathematical sum would be representable by
+ * the float data type.
+ *
+ * Subsequent elements are not processed after numerical overflow
+ * has been detected. Therefore, subsequent positive or negative
+ * elements cannot cancel a previously detected overflow.
+ *
+ * Because SIMD implementations may accumulate tensor elements
+ * in a different order than the scalar implementation, numerical
+ * overflow behavior may differ between target architectures.
+ *
+ * A mathematical result slightly outside the finite float range
+ * may round to FLT_MAX or -FLT_MAX without producing infinity.
+ * Such a result does not constitute detected numerical overflow
+ * under this implementation.
+ *
+ * @par Floating-Point Environment Requirements
+ * The numerical behavior and overflow detection described by
+ * this function assume the following conditions:
+ *
+ * - IEEE 754 binary32 floating-point representation.
+ * - Round-to-nearest floating-point rounding mode.
+ * - Floating-point exception traps are disabled.
+ * - Compiler optimizations preserve NaN and infinity semantics.
+ * - Compiler optimizations do not introduce uncontrolled
+ *   reassociation of floating-point arithmetic.
+ * - The compiler and target architecture provide appropriate
+ *   control of excess floating-point evaluation precision.
+ *
+ * Compiler options such as -ffast-math, -ffinite-math-only,
+ * and -Ofast may invalidate numerical overflow detection
+ * and special-value handling.
+ *
+ * Directed rounding modes may cause overflowing arithmetic
+ * operations to produce finite saturated results rather than
+ * infinity. Detection of such overflow is not guaranteed.
+ *
+ * Processor-specific flush-to-zero and denormals-are-zero modes
+ * may affect the processing of subnormal floating-point values.
+ *
+ * This function does not modify the floating-point rounding mode,
+ * configure floating-point exception traps, or clear and restore
+ * floating-point exception status flags.
+ *
+ * @note The input tensor is not modified by this operation.
+ * @note If an error is returned, the variable referenced by value
+ *       remains unchanged, provided value is a valid pointer.
+ * @note A computed result equal to FLT_MAX or -FLT_MAX is valid
+ *       and does not constitute numerical overflow.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       successfully returns a numerical sum of zero.
+ * @note The sign of a zero-valued result is not guaranteed.
+ * @note Numerical overflow is reported rather than returning
+ *       an infinity generated by the addition of finite operands.
+ * @note Only elements within the logical length of the tensor
+ *       are included in the summation. Unused allocated capacity
+ *       is ignored.
+ * @note SIMD implementations use unaligned memory loads where
+ *       applicable. Special SIMD memory alignment is not required.
+ * @note SIMD instruction selection is determined at compile time
+ *       based on the supported target architecture.
+ * @note SIMD accumulator lanes are horizontally reduced using
+ *       checked scalar single-precision arithmetic.
+ * @note This function does not require explicit double-precision
+ *       or extended-precision floating-point arithmetic.
+ * @note This function does not allocate or deallocate dynamic
+ *       memory.
+ * @note This function does not utilize variable-length arrays
+ *       or recursion.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of elements in the tensor.
+ *
+ * SIMD acceleration allows multiple elements to be processed
+ * simultaneously. The operation may terminate before processing
+ * all tensor elements if numerical overflow is detected.
+ *
+ * @par Space Complexity
+ * O(1), as the amount of auxiliary storage is independent of
+ * the number of elements in the tensor.
+ *
+ * SIMD implementations utilize a fixed-size local array for
+ * checked horizontal reduction. The size of this array is
+ * determined by the supported SIMD architecture.
+ *
+ * @par Example
+ * @code{.c}
+ * #include <stdio.h>
+ * #include "c_float.h"
+ *
+ * float_tensor_t* t = _make_float_array(8u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_float_array(t, 10.0f);
+ *     push_back_float_array(t, -5.0f);
+ *     push_back_float_array(t, 2.5f);
+ *     push_back_float_array(t, -1.0f);
+ *
+ *     float value = 0.0f;
+ *
+ *     error_code_t err = sum_float_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sum: %.2f\n", (double)value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *     } else {
+ *         printf("Unable to compute tensor sum.\n");
+ *     }
+ *
+ *     return_float_tensor(t);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sum: 6.50
+ * @endcode
+ *
+ * @par Numerical Overflow Example
+ * @code{.c}
+ * #include <float.h>
+ *
+ * float_tensor_t* t = _make_float_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_float_array(t, FLT_MAX);
+ *     push_back_float_array(t, FLT_MAX);
+ *
+ *     float value = 123.0f;
+ *
+ *     error_code_t err = sum_float_tensor(t, &value);
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         // value remains equal to 123.0f.
+ *     }
+ *
+ *     return_float_tensor(t);
+ * }
+ * @endcode
+ *
+ * @par Floating-Point Infinity Example
+ * @code{.c}
+ * #include <math.h>
+ *
+ * float_tensor_t* t = _make_float_array(4u, false);
+ *
+ * if (t != NULL) {
+ *     push_back_float_array(t, INFINITY);
+ *     push_back_float_array(t, 10.0f);
+ *
+ *     float value = 0.0f;
+ *
+ *     error_code_t err = sum_float_tensor(t, &value);
+ *
+ *     if (err == NO_ERROR) {
+ *         // value is positive infinity.
+ *     }
+ *
+ *     return_float_tensor(t);
+ * }
+ * @endcode
+ *
+ * @par Numerical Boundary Behavior
+ * The following examples assume the documented floating-point
+ * environment and that no unrelated arithmetic overflow occurs.
+ *
+ * | Tensor Elements          | Return Code      | Result     |
+ * |--------------------------|------------------|------------|
+ * | 1.0f, 2.0f, 3.0f         | NO_ERROR         | 6.0f       |
+ * | -1.0f, -2.0f, -3.0f      | NO_ERROR         | -6.0f      |
+ * | 1.0f, -1.0f              | NO_ERROR         | 0.0f       |
+ * | 0.0f, 0.0f, 0.0f         | NO_ERROR         | Zero       |
+ * | FLT_MAX                  | NO_ERROR         | FLT_MAX    |
+ * | -FLT_MAX                 | NO_ERROR         | -FLT_MAX   |
+ * | FLT_MAX, 0.0f            | NO_ERROR         | FLT_MAX    |
+ * | FLT_MAX, -FLT_MAX        | NO_ERROR         | Zero       |
+ * | FLT_MAX, FLT_MAX         | NUMERIC_OVERFLOW | Unchanged  |
+ * | -FLT_MAX, -FLT_MAX       | NUMERIC_OVERFLOW | Unchanged  |
+ * | INFINITY, 1.0f           | NO_ERROR         | INFINITY   |
+ * | -INFINITY, 1.0f          | NO_ERROR         | -INFINITY  |
+ * | INFINITY, INFINITY       | NO_ERROR         | INFINITY   |
+ * | -INFINITY, -INFINITY     | NO_ERROR         | -INFINITY  |
+ * | INFINITY, -INFINITY      | NO_ERROR         | NaN        |
+ * | NAN, 1.0f                | NO_ERROR         | NaN        |
+ *
+ * @see min_float_tensor
+ * @see max_float_tensor
+ * @see sum_double_tensor
+ * @see sum_ldouble_tensor
+ * @see push_back_float_array
+ * @see return_float_tensor
+ */
+error_code_t sum_float_tensor(const float_tensor_t* t,
+                              float* value);
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

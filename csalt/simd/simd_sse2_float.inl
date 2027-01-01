@@ -268,6 +268,172 @@ static inline error_code_t simd_max_float(const float* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_checked_add(
+    float* sum,
+    float value
+) {
+    const float result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_float_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_float_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_overflow_sse2(
+    __m128 a,
+    __m128 b,
+    __m128 result
+) {
+    const __m128 abs_mask = _mm_castsi128_ps(
+        _mm_set1_epi32(INT32_MAX)
+    );
+
+    const __m128 max_finite = _mm_set1_ps(FLT_MAX);
+    const __m128 infinity   = _mm_set1_ps(INFINITY);
+
+    /*
+     * Remove the sign bits.
+     */
+    const __m128 abs_a = _mm_and_ps(a, abs_mask);
+    const __m128 abs_b = _mm_and_ps(b, abs_mask);
+
+    const __m128 abs_result = _mm_and_ps(
+        result,
+        abs_mask
+    );
+
+    /*
+     * Identify finite operands.
+     * NaN and infinity do not satisfy these comparisons.
+     */
+    const __m128 finite_a = _mm_cmple_ps(
+        abs_a,
+        max_finite
+    );
+
+    const __m128 finite_b = _mm_cmple_ps(
+        abs_b,
+        max_finite
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const __m128 infinite_result = _mm_cmpeq_ps(
+        abs_result,
+        infinity
+    );
+
+    /*
+     * Overflow requires two finite operands
+     * and an infinite result.
+     */
+    const __m128 overflow = _mm_and_ps(
+        _mm_and_ps(finite_a, finite_b),
+        infinite_result
+    );
+
+    return _mm_movemask_ps(overflow) != 0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_float(
+    const float* data,
+    size_t len,
+    float* value
+) {
+    const size_t lanes = 4u;
+
+    __m128 acc = _mm_setzero_ps();
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const __m128 v = _mm_loadu_ps(data + i);
+
+        const __m128 next = _mm_add_ps(acc, v);
+
+        if (_sum_float_overflow_sse2(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * Store the accumulator lanes for checked
+     * horizontal reduction.
+     */
+    float partial[4];
+
+    _mm_storeu_ps(partial, acc);
+
+    float sum = 0.0f;
+
+    if (!_sum_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    /*
+     * Process remaining elements and write the
+     * output only upon successful completion.
+     */
+    return _sum_float_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SSE2_FLOAT_INL */

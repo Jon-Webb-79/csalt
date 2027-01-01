@@ -95,6 +95,78 @@ static inline error_code_t simd_max_float(const float* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_checked_add(
+    float* sum,
+    float value
+) {
+    const float result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_float_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_float_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_float(
+    const float* data,
+    size_t len,
+    float* value
+) {
+    return _sum_float_tail(
+        data,
+        0u,
+        len,
+        0.0f,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_FLOAT_INL */

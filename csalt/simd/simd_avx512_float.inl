@@ -343,6 +343,179 @@ static inline error_code_t simd_max_float(const float* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_checked_add(
+    float* sum,
+    float value
+) {
+    const float result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_float_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_float_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_overflow_avx512(
+    __m512 a,
+    __m512 b,
+    __m512 result
+) {
+    const __m512i abs_mask = _mm512_set1_epi32(
+        INT32_MAX
+    );
+
+    const __m512 max_finite = _mm512_set1_ps(FLT_MAX);
+    const __m512 infinity   = _mm512_set1_ps(INFINITY);
+
+    /*
+     * Remove the sign bits using AVX512F
+     * integer bitwise operations.
+     */
+    const __m512 abs_a = _mm512_castsi512_ps(
+        _mm512_and_si512(
+            _mm512_castps_si512(a),
+            abs_mask
+        )
+    );
+
+    const __m512 abs_b = _mm512_castsi512_ps(
+        _mm512_and_si512(
+            _mm512_castps_si512(b),
+            abs_mask
+        )
+    );
+
+    const __m512 abs_result = _mm512_castsi512_ps(
+        _mm512_and_si512(
+            _mm512_castps_si512(result),
+            abs_mask
+        )
+    );
+
+    /*
+     * Generate masks identifying finite operands.
+     */
+    const __mmask16 finite_a = _mm512_cmp_ps_mask(
+        abs_a,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    const __mmask16 finite_b = _mm512_cmp_ps_mask(
+        abs_b,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    /*
+     * Generate a mask identifying infinite results.
+     */
+    const __mmask16 infinite_result = _mm512_cmp_ps_mask(
+        abs_result,
+        infinity,
+        _CMP_EQ_OQ
+    );
+
+    const __mmask16 overflow = (__mmask16)(
+        finite_a & finite_b & infinite_result
+    );
+
+    return overflow != (__mmask16)0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_float(
+    const float* data,
+    size_t len,
+    float* value
+) {
+    const size_t lanes = 16u;
+
+    __m512 acc = _mm512_setzero_ps();
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const __m512 v = _mm512_loadu_ps(data + i);
+
+        const __m512 next = _mm512_add_ps(acc, v);
+
+        if (_sum_float_overflow_avx512(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * Perform a checked horizontal reduction
+     * instead of using _mm512_reduce_add_ps().
+     */
+    float partial[16];
+
+    _mm512_storeu_ps(partial, acc);
+
+    float sum = 0.0f;
+
+    if (!_sum_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_float_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_FLOAT_INL */

@@ -308,6 +308,179 @@ static inline error_code_t simd_max_float(const float* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_checked_add(
+    float* sum,
+    float value
+) {
+    const float result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_float_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_float_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#include <immintrin.h>
+// ================================================================================
+
+static inline bool _sum_float_overflow_avx(
+    __m256 a,
+    __m256 b,
+    __m256 result
+) {
+    /*
+     * Negative zero contains only the floating-point
+     * sign bit under IEEE 754 representation.
+     */
+    const __m256 sign_mask = _mm256_set1_ps(-0.0f);
+
+    const __m256 max_finite = _mm256_set1_ps(FLT_MAX);
+    const __m256 infinity   = _mm256_set1_ps(INFINITY);
+
+    /*
+     * Clear the sign bits.
+     */
+    const __m256 abs_a = _mm256_andnot_ps(
+        sign_mask,
+        a
+    );
+
+    const __m256 abs_b = _mm256_andnot_ps(
+        sign_mask,
+        b
+    );
+
+    const __m256 abs_result = _mm256_andnot_ps(
+        sign_mask,
+        result
+    );
+
+    /*
+     * Ordered, quiet comparisons identify
+     * finite operands.
+     */
+    const __m256 finite_a = _mm256_cmp_ps(
+        abs_a,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    const __m256 finite_b = _mm256_cmp_ps(
+        abs_b,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const __m256 infinite_result = _mm256_cmp_ps(
+        abs_result,
+        infinity,
+        _CMP_EQ_OQ
+    );
+
+    const __m256 overflow = _mm256_and_ps(
+        _mm256_and_ps(finite_a, finite_b),
+        infinite_result
+    );
+
+    return _mm256_movemask_ps(overflow) != 0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_float(
+    const float* data,
+    size_t len,
+    float* value
+) {
+    const size_t lanes = 8u;
+
+    __m256 acc = _mm256_setzero_ps();
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const __m256 v = _mm256_loadu_ps(data + i);
+
+        const __m256 next = _mm256_add_ps(acc, v);
+
+        if (_sum_float_overflow_avx(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * Store accumulator lanes for checked
+     * horizontal reduction.
+     */
+    float partial[8];
+
+    _mm256_storeu_ps(partial, acc);
+
+    float sum = 0.0f;
+
+    if (!_sum_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_float_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX2_FLOAT_INL */

@@ -251,6 +251,183 @@ static inline error_code_t simd_max_float(const float* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_checked_add(
+    float* sum,
+    float value
+) {
+    const float result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_float_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_float_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#include <arm_neon.h>
+// ================================================================================
+
+static inline bool _sum_float_overflow_neon(
+    float32x4_t a,
+    float32x4_t b,
+    float32x4_t result
+) {
+    const float32x4_t max_finite = vdupq_n_f32(
+        FLT_MAX
+    );
+
+    const float32x4_t infinity = vdupq_n_f32(
+        INFINITY
+    );
+
+    /*
+     * Remove the sign bits.
+     */
+    const float32x4_t abs_a = vabsq_f32(a);
+    const float32x4_t abs_b = vabsq_f32(b);
+
+    const float32x4_t abs_result = vabsq_f32(
+        result
+    );
+
+    /*
+     * Identify finite operands.
+     */
+    const uint32x4_t finite_a = vcleq_f32(
+        abs_a,
+        max_finite
+    );
+
+    const uint32x4_t finite_b = vcleq_f32(
+        abs_b,
+        max_finite
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const uint32x4_t infinite_result = vceqq_f32(
+        abs_result,
+        infinity
+    );
+
+    const uint32x4_t overflow = vandq_u32(
+        vandq_u32(finite_a, finite_b),
+        infinite_result
+    );
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+    /*
+     * AArch64 provides a native horizontal
+     * maximum reduction.
+     */
+    return vmaxvq_u32(overflow) != UINT32_C(0);
+
+#else
+
+    /*
+     * ARM32-compatible reduction.
+     */
+    const uint32x2_t combined = vorr_u32(
+        vget_low_u32(overflow),
+        vget_high_u32(overflow)
+    );
+
+    return (vget_lane_u32(combined, 0) |
+            vget_lane_u32(combined, 1)) != UINT32_C(0);
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_float(
+    const float* data,
+    size_t len,
+    float* value
+) {
+    const size_t lanes = 4u;
+
+    float32x4_t acc = vdupq_n_f32(0.0f);
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const float32x4_t v = vld1q_f32(data + i);
+
+        const float32x4_t next = vaddq_f32(acc, v);
+
+        if (_sum_float_overflow_neon(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    float partial[4];
+
+    vst1q_f32(partial, acc);
+
+    float sum = 0.0f;
+
+    if (!_sum_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_float_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_FLOAT_INL */

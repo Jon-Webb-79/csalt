@@ -19,6 +19,7 @@
 #include <math.h>       /* NAN, isnan — used when checking float zero-init */
 #include <float.h>
 #include <fpu_control.h>
+#include <fenv.h>
 
 #include "c_tensor.h"   /* tensor_t, tensor_expect_t, init_tensor, return_tensor */
 #include "c_allocator.h"
@@ -42857,6 +42858,1942 @@ static void test_max_float_tensor_negative_subnormal(void** state) {
 
 #endif
 }
+// -------------------------------------------------------------------------------- 
+
+#define SUM_FLOAT_TEST_SENTINEL (-12345.625f)
+// ================================================================================
+
+static void _check_sum_float_tensor(
+    const float* data,
+    size_t len,
+    error_code_t expected_error,
+    float expected_value
+) {
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_float_array(arr, data[i]);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, expected_error);
+
+    if (expected_error != NO_ERROR) {
+        assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+    } else if (isnan(expected_value)) {
+        assert_true(isnan(value));
+    } else if (isinf(expected_value)) {
+        assert_true(isinf(value));
+
+        assert_true(
+            (signbit(value) != 0) ==
+            (signbit(expected_value) != 0)
+        );
+    } else {
+        assert_true(isfinite(value));
+        assert_true(value == expected_value);
+    }
+}
+// ================================================================================
+
+static void _check_sum_float_pattern(size_t len) {
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    int32_t expected = 0;
+
+    for (size_t i = 0u; i < len; ++i) {
+        const int32_t element = (int32_t)(i % 17u) - 8;
+
+        push_back_float_array(arr, (float)element);
+
+        expected += element;
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == (float)expected);
+}
+// ================================================================================
+
+static uint32_t _sum_float_test_random(uint32_t* state) {
+    uint32_t x = *state;
+
+    x ^= x << 13u;
+    x ^= x >> 17u;
+    x ^= x << 5u;
+
+    *state = x;
+
+    return x;
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_null_tensor(void** state) {
+    (void)state;
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    assert_int_equal(
+        sum_float_tensor(NULL, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_null_value(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, 1.0f);
+
+    const error_code_t err = sum_float_tensor(arr, NULL);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NULL_POINTER);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_null_base(void** state) {
+    (void)state;
+
+    float_tensor_t arr = {0};
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    assert_int_equal(
+        sum_float_tensor(&arr, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_null_data(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, 1.0f);
+
+    void* original_data = arr->base->data;
+
+    arr->base->data = NULL;
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    arr->base->data = original_data;
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_empty(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_single_positive(void** state) {
+    (void)state;
+
+    const float data[] = {42.5f};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, 42.5f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_negative(void** state) {
+    (void)state;
+
+    const float data[] = {-42.5f};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, -42.5f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_zero(void** state) {
+    (void)state;
+
+    const float data[] = {0.0f};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_negative_zero(void** state) {
+    (void)state;
+
+    const float data[] = {-0.0f};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_zeros(void** state) {
+    (void)state;
+
+    const float data[128] = {0.0f};
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_positive(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = 2.5f;
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, 320.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_negative(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = -2.5f;
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, -320.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_ascending(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (float)(i + 1u);
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, 8256.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_descending(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (float)(128u - i);
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, 8256.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_mixed_positive(void** state) {
+    (void)state;
+
+    const float data[] = {
+        10.0f, -5.0f, 2.5f, -1.0f,
+        0.0f, 3.25f, -0.75f
+    };
+
+    _check_sum_float_tensor(data, 7u, NO_ERROR, 9.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_mixed_negative(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -10.0f, 5.0f, -2.5f, 1.0f,
+        0.0f, -3.25f, 0.75f
+    };
+
+    _check_sum_float_tensor(data, 7u, NO_ERROR, -9.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_cancellation(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = ((i % 2u) == 0u) ? 8.5f : -8.5f;
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_fractional_values(void** state) {
+    (void)state;
+
+    const float data[] = {
+        0.5f, 0.25f, 0.125f, 0.0625f
+    };
+
+    _check_sum_float_tensor(data, 4u, NO_ERROR, 0.9375f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_decimal_values(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        push_back_float_array(arr, 0.1f);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        fabsf(value - 10.0f) <=
+        (128.0f * FLT_EPSILON * 10.0f)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_single_max(void** state) {
+    (void)state;
+
+    const float data[] = {FLT_MAX};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_negative_max(void** state) {
+    (void)state;
+
+    const float data[] = {-FLT_MAX};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, -FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_min(void** state) {
+    (void)state;
+
+    const float data[] = {FLT_MIN};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, FLT_MIN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_negative_min(void** state) {
+    (void)state;
+
+    const float data[] = {-FLT_MIN};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, -FLT_MIN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_max_with_zeros(void** state) {
+    (void)state;
+
+    float data[129] = {0.0f};
+
+    data[64] = FLT_MAX;
+
+    _check_sum_float_tensor(data, 129u, NO_ERROR, FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_max_with_zeros(void** state) {
+    (void)state;
+
+    float data[129] = {0.0f};
+
+    data[64] = -FLT_MAX;
+
+    _check_sum_float_tensor(data, 129u, NO_ERROR, -FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX * 0.5f,
+        FLT_MAX * 0.5f
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_negative_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX * 0.5f,
+        -FLT_MAX * 0.5f
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, -FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_max_simd(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0]  = FLT_MAX * 0.5f;
+    data[64] = FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_negative_max_simd(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0]  = -FLT_MAX * 0.5f;
+    data[64] = -FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, -FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_max_cancellation(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_min_values(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = FLT_MIN;
+    }
+
+    _check_sum_float_tensor(
+        data,
+        128u,
+        NO_ERROR,
+        128.0f * FLT_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_epsilon(void** state) {
+    (void)state;
+
+    const float data[] = {
+        1.0f,
+        FLT_EPSILON
+    };
+
+    _check_sum_float_tensor(
+        data,
+        2u,
+        NO_ERROR,
+        1.0f + FLT_EPSILON
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_native_precision(void** state) {
+    (void)state;
+
+    const float data[] = {
+        0x1.0p24f,
+        1.0f,
+        -0x1.0p24f
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_native_precision_negative(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -0x1.0p24f,
+        -1.0f,
+        0x1.0p24f
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_native_precision_rounding(void** state) {
+    (void)state;
+
+    const float data[] = {
+        1.0f,
+        FLT_EPSILON * 0.5f
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, 1.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_rounds_to_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        1.0f
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_rounds_to_negative_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX,
+        -1.0f
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, -FLT_MAX);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_native_precision_simd(void** state) {
+    (void)state;
+
+    /*
+     * Exercise every possible SVE float lane count,
+     * as well as SSE, AVX, AVX-512, and NEON.
+     *
+     * Only one test tensor is allocated at a time.
+     */
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        const size_t len = 3u * lanes;
+
+        float data[192] = {0.0f};
+
+        data[0]          = 0x1.0p24f;
+        data[lanes]      = 1.0f;
+        data[2u * lanes] = -0x1.0p24f;
+
+        float_tensor_t* arr = _make_float_array(len, false);
+        assert_non_null(arr);
+
+        for (size_t i = 0u; i < len; ++i) {
+            push_back_float_array(arr, data[i]);
+        }
+
+        float value = SUM_FLOAT_TEST_SENTINEL;
+
+        const error_code_t err = sum_float_tensor(arr, &value);
+
+        return_float_tensor(arr);
+
+        assert_int_equal(err, NO_ERROR);
+
+        /*
+         * Depending on the actual vector width and
+         * accumulation order, either result is valid.
+         */
+        assert_true((value == 0.0f) || (value == 1.0f));
+
+        /*
+         * The architecture-specific same-lane case
+         * should be verified separately when the
+         * active SIMD lane count is known.
+         */
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_vector_boundaries(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_float_pattern(len);
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_multiple_vectors(void** state) {
+    (void)state;
+
+    _check_sum_float_pattern(4096u);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_multiple_vectors_with_tail(void** state) {
+    (void)state;
+
+    _check_sum_float_pattern(4097u);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_large_array(void** state) {
+    (void)state;
+
+    _check_sum_float_pattern(100003u);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_large_fractional_array(void** state) {
+    (void)state;
+
+    const size_t len = 100003u;
+
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_float_array(arr, 0.125f);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 12500.375f);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_positive_overflow(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        FLT_MAX
+    };
+
+    _check_sum_float_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_sum_float_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_overflow_near_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        FLT_MAX * 0.125f
+    };
+
+    _check_sum_float_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_near_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX,
+        -FLT_MAX * 0.125f
+    };
+
+    _check_sum_float_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_positive_max(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = FLT_MAX;
+    }
+
+    _check_sum_float_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_negative_max(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = -FLT_MAX;
+    }
+
+    _check_sum_float_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_overflow_last_element(void** state) {
+    (void)state;
+
+    float data[129] = {0.0f};
+
+    data[0]   = FLT_MAX;
+    data[128] = FLT_MAX;
+
+    _check_sum_float_tensor(
+        data, 129u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_last_element(void** state) {
+    (void)state;
+
+    float data[129] = {0.0f};
+
+    data[0]   = -FLT_MAX;
+    data[128] = -FLT_MAX;
+
+    _check_sum_float_tensor(
+        data, 129u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_positive_overflow_same_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        float data[128] = {0.0f};
+
+        data[0]     = FLT_MAX;
+        data[lanes] = FLT_MAX;
+
+        _check_sum_float_tensor(
+            data,
+            2u * lanes,
+            NUMERIC_OVERFLOW,
+            0.0f
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_same_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        float data[128] = {0.0f};
+
+        data[0]     = -FLT_MAX;
+        data[lanes] = -FLT_MAX;
+
+        _check_sum_float_tensor(
+            data,
+            2u * lanes,
+            NUMERIC_OVERFLOW,
+            0.0f
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_overflow_each_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        for (size_t lane = 0u; lane < lanes; ++lane) {
+            float data[128] = {0.0f};
+
+            data[lane]         = FLT_MAX;
+            data[lane + lanes] = FLT_MAX;
+
+            _check_sum_float_tensor(
+                data,
+                2u * lanes,
+                NUMERIC_OVERFLOW,
+                0.0f
+            );
+        }
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_each_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        for (size_t lane = 0u; lane < lanes; ++lane) {
+            float data[128] = {0.0f};
+
+            data[lane]         = -FLT_MAX;
+            data[lane + lanes] = -FLT_MAX;
+
+            _check_sum_float_tensor(
+                data,
+                2u * lanes,
+                NUMERIC_OVERFLOW,
+                0.0f
+            );
+        }
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_overflow_after_many_vectors(void** state) {
+    (void)state;
+
+    const size_t len = 32768u;
+
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const float element =
+            ((i == 0u) || (i == len - 1u))
+            ? FLT_MAX
+            : 0.0f;
+
+        push_back_float_array(arr, element);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_positive_overflow_horizontal(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = FLT_MAX;
+    data[1] = FLT_MAX;
+
+    _check_sum_float_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_horizontal(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = -FLT_MAX;
+    data[1] = -FLT_MAX;
+
+    _check_sum_float_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_overflow_horizontal_multiple(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = FLT_MAX * 0.5f;
+    data[1] = FLT_MAX * 0.5f;
+    data[2] = FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_horizontal_multiple(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = -FLT_MAX * 0.5f;
+    data[1] = -FLT_MAX * 0.5f;
+    data[2] = -FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(
+        data, 128u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_max_horizontal(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = FLT_MAX * 0.5f;
+    data[1] = FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(
+        data, 128u, NO_ERROR, FLT_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_negative_max_horizontal(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = -FLT_MAX * 0.5f;
+    data[1] = -FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(
+        data, 128u, NO_ERROR, -FLT_MAX
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_positive_overflow_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[0]  = FLT_MAX;
+    data[64] = FLT_MAX;
+
+    _check_sum_float_tensor(
+        data, 65u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[0]  = -FLT_MAX;
+    data[64] = -FLT_MAX;
+
+    _check_sum_float_tensor(
+        data, 65u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_overflow_tail_all_widths(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        float data[65] = {0.0f};
+
+        data[0]     = FLT_MAX;
+        data[lanes] = FLT_MAX;
+
+        _check_sum_float_tensor(
+            data,
+            lanes + 1u,
+            NUMERIC_OVERFLOW,
+            0.0f
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_tail_all_widths(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        float data[65] = {0.0f};
+
+        data[0]     = -FLT_MAX;
+        data[lanes] = -FLT_MAX;
+
+        _check_sum_float_tensor(
+            data,
+            lanes + 1u,
+            NUMERIC_OVERFLOW,
+            0.0f
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_max_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[0]  = FLT_MAX * 0.5f;
+    data[64] = FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(data, 65u, NO_ERROR, FLT_MAX);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_exact_negative_max_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[0]  = -FLT_MAX * 0.5f;
+    data[64] = -FLT_MAX * 0.5f;
+
+    _check_sum_float_tensor(data, 65u, NO_ERROR, -FLT_MAX);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_positive_overflow_before_cancellation(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_sum_float_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_overflow_before_cancellation(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX,
+        -FLT_MAX,
+        FLT_MAX
+    };
+
+    _check_sum_float_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_safe_cancellation(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        -FLT_MAX,
+        FLT_MAX
+    };
+
+    _check_sum_float_tensor(
+        data, 3u, NO_ERROR, FLT_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_safe_cancellation(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -FLT_MAX,
+        FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_sum_float_tensor(
+        data, 3u, NO_ERROR, -FLT_MAX
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_single_positive_infinity(void** state) {
+    (void)state;
+
+    const float data[] = {INFINITY};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_single_negative_infinity(void** state) {
+    (void)state;
+
+    const float data[] = {-INFINITY};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, -INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_infinity_with_finite(void** state) {
+    (void)state;
+
+    const float data[] = {
+        INFINITY,
+        10.0f,
+        -20.0f
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_infinity_with_finite(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -INFINITY,
+        10.0f,
+        -20.0f
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, -INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_positive_infinity(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = INFINITY;
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_negative_infinity(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = -INFINITY;
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, -INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_infinity_simd(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[32] = INFINITY;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_infinity_simd(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[32] = -INFINITY;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, -INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_positive_infinity_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[64] = INFINITY;
+
+    _check_sum_float_tensor(data, 65u, NO_ERROR, INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_infinity_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[64] = -INFINITY;
+
+    _check_sum_float_tensor(data, 65u, NO_ERROR, -INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_opposite_infinities(void** state) {
+    (void)state;
+
+    const float data[] = {
+        INFINITY,
+        -INFINITY
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_opposite_infinities_simd(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0]  = INFINITY;
+    data[64] = -INFINITY;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_opposite_infinities_horizontal(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[0] = INFINITY;
+    data[1] = -INFINITY;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_opposite_infinities_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[0]  = INFINITY;
+    data[64] = -INFINITY;
+
+    _check_sum_float_tensor(data, 65u, NO_ERROR, NAN);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_single_nan(void** state) {
+    (void)state;
+
+    const float data[] = {NAN};
+
+    _check_sum_float_tensor(data, 1u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_at_front(void** state) {
+    (void)state;
+
+    const float data[] = {
+        NAN,
+        1.0f,
+        2.0f
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_at_end(void** state) {
+    (void)state;
+
+    const float data[] = {
+        1.0f,
+        2.0f,
+        NAN
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_all_nan(void** state) {
+    (void)state;
+
+    float data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = NAN;
+    }
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_simd(void** state) {
+    (void)state;
+
+    float data[128] = {0.0f};
+
+    data[32] = NAN;
+
+    _check_sum_float_tensor(data, 128u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_tail(void** state) {
+    (void)state;
+
+    float data[65] = {0.0f};
+
+    data[64] = NAN;
+
+    _check_sum_float_tensor(data, 65u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_with_infinity(void** state) {
+    (void)state;
+
+    const float data[] = {
+        INFINITY,
+        NAN,
+        -INFINITY
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_with_max(void** state) {
+    (void)state;
+
+    const float data[] = {
+        NAN,
+        FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, NAN);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_overflow_before_nan(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        FLT_MAX,
+        NAN
+    };
+
+    _check_sum_float_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_overflow_before_infinity(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_MAX,
+        FLT_MAX,
+        INFINITY
+    };
+
+    _check_sum_float_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0f
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_nan_before_large_values(void** state) {
+    (void)state;
+
+    const float data[] = {
+        NAN,
+        FLT_MAX,
+        FLT_MAX
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, NAN);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_infinity_before_large_values(void** state) {
+    (void)state;
+
+    const float data[] = {
+        INFINITY,
+        FLT_MAX,
+        FLT_MAX
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, INFINITY);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_infinity_before_large_values(void** state) {
+    (void)state;
+
+    const float data[] = {
+        -INFINITY,
+        -FLT_MAX,
+        -FLT_MAX
+    };
+
+    _check_sum_float_tensor(data, 3u, NO_ERROR, -INFINITY);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_single_subnormal(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(1u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, FLT_TRUE_MIN);
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    /*
+     * Permit flush-to-zero behavior on targets
+     * that do not preserve subnormal arithmetic.
+     */
+    assert_true(
+        (value == FLT_TRUE_MIN) ||
+        (value == 0.0f)
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_negative_subnormal(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(1u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, -FLT_TRUE_MIN);
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == -FLT_TRUE_MIN) ||
+        (value == 0.0f)
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_subnormal_cancellation(void** state) {
+    (void)state;
+
+    const float data[] = {
+        FLT_TRUE_MIN,
+        -FLT_TRUE_MIN
+    };
+
+    _check_sum_float_tensor(data, 2u, NO_ERROR, 0.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_subnormal_simd(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_float_array(arr, FLT_TRUE_MIN);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == 128.0f * FLT_TRUE_MIN) ||
+        (value == 0.0f)
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_subnormal_result(void** state) {
+    (void)state;
+
+    /*
+     * Both input values are normal, but their
+     * difference is subnormal.
+     */
+    const float data[] = {
+        FLT_MIN,
+        -(FLT_MIN + FLT_TRUE_MIN)
+    };
+
+    float_tensor_t* arr = _make_float_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, data[0]);
+    push_back_float_array(arr, data[1]);
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == -FLT_TRUE_MIN) ||
+        (value == 0.0f)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_preserves_input(void** state) {
+    (void)state;
+
+    const size_t len = 129u;
+
+    float original[129];
+
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        original[i] = (float)(i + 1u);
+
+        push_back_float_array(arr, original[i]);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    const size_t actual_len = arr->base->len;
+
+    const bool unchanged =
+        memcmp(
+            arr->base->data,
+            original,
+            sizeof(original)
+        ) == 0;
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(actual_len, len);
+    assert_true(unchanged);
+    assert_true(value == 8385.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_preserves_input_on_overflow(void** state) {
+    (void)state;
+
+    float original[128] = {0.0f};
+
+    original[0]  = FLT_MAX;
+    original[64] = FLT_MAX;
+
+    float_tensor_t* arr = _make_float_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_float_array(arr, original[i]);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    const size_t actual_len = arr->base->len;
+
+    const bool unchanged =
+        memcmp(
+            arr->base->data,
+            original,
+            sizeof(original)
+        ) == 0;
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(actual_len, 128u);
+    assert_true(unchanged);
+    assert_true(value == SUM_FLOAT_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_repeated_calls(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(129u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 129u; ++i) {
+        push_back_float_array(arr, -2.5f);
+    }
+
+    float value1 = 0.0f;
+    float value2 = 1.0f;
+    float value3 = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err1 = sum_float_tensor(arr, &value1);
+    const error_code_t err2 = sum_float_tensor(arr, &value2);
+    const error_code_t err3 = sum_float_tensor(arr, &value3);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err1, NO_ERROR);
+    assert_int_equal(err2, NO_ERROR);
+    assert_int_equal(err3, NO_ERROR);
+
+    assert_true(value1 == -322.5f);
+    assert_true(value2 == -322.5f);
+    assert_true(value3 == -322.5f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_repeated_overflow_calls(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_float_array(arr, FLT_MAX);
+    }
+
+    float value1 = 123.0f;
+    float value2 = -456.0f;
+
+    const error_code_t err1 = sum_float_tensor(arr, &value1);
+    const error_code_t err2 = sum_float_tensor(arr, &value2);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_int_equal(err2, NUMERIC_OVERFLOW);
+
+    assert_true(value1 == 123.0f);
+    assert_true(value2 == -456.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_overwrites_output(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_float_array(arr, 10.0f);
+    push_back_float_array(arr, 20.0f);
+
+    float value = NAN;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 30.0f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_unused_capacity(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(256u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 256u; ++i) {
+        const float element =
+            (i < 65u) ? 1.5f : FLT_MAX;
+
+        push_back_float_array(arr, element);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    arr->base->len = 65u;
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    arr->base->len = original_len;
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 97.5f);
+}
+// ================================================================================
+
+static void test_sum_float_tensor_success_after_overflow(void** state) {
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        push_back_float_array(arr, FLT_MAX);
+    }
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err1 = sum_float_tensor(arr, &value);
+
+    const bool output_preserved =
+        value == SUM_FLOAT_TEST_SENTINEL;
+
+    float* data = (float*)arr->base->data;
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = 1.0f;
+    }
+
+    const error_code_t err2 = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_true(output_preserved);
+
+    assert_int_equal(err2, NO_ERROR);
+    assert_true(value == 128.0f);
+}
+// -------------------------------------------------------------------------------- 
+
+static void _check_sum_float_reference(
+    size_t len,
+    uint32_t seed
+) {
+    float_tensor_t* arr = _make_float_array(len, false);
+    assert_non_null(arr);
+
+    int64_t reference = INT64_C(0);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const uint32_t random =
+            _sum_float_test_random(&seed);
+
+        /*
+         * Generate signed integers in the
+         * range [-128, 127].
+         */
+        const int32_t element =
+            (int32_t)(random & UINT32_C(0xFF)) - 128;
+
+        /*
+         * Multiplication by 1/8 produces an
+         * exactly representable binary fraction.
+         */
+        const float input = (float)element * 0.125f;
+
+        push_back_float_array(arr, input);
+
+        reference += (int64_t)element;
+    }
+
+    const float expected = (float)reference * 0.125f;
+
+    float value = SUM_FLOAT_TEST_SENTINEL;
+
+    const error_code_t err = sum_float_tensor(arr, &value);
+
+    return_float_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+    assert_true(value == expected);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_reference_small(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 129u; ++len) {
+        _check_sum_float_reference(
+            len,
+            UINT32_C(0x12345678)
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_reference_large(void** state) {
+    (void)state;
+
+    _check_sum_float_reference(
+        100003u,
+        UINT32_C(0xABCDEF12)
+    );
+}
+// ================================================================================
+
+static void test_sum_float_tensor_reference_random(void** state) {
+    (void)state;
+
+    for (uint32_t seed = 1u; seed <= 32u; ++seed) {
+        _check_sum_float_reference(
+            4097u,
+            seed
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_float_tensor_reference_vector_boundaries(void** state) {
+    (void)state;
+
+    for (size_t lanes = 4u; lanes <= 64u; lanes += 4u) {
+        _check_sum_float_reference(
+            lanes - 1u,
+            UINT32_C(0x12345678)
+        );
+
+        _check_sum_float_reference(
+            lanes,
+            UINT32_C(0x87654321)
+        );
+
+        _check_sum_float_reference(
+            lanes + 1u,
+            UINT32_C(0xABCDEF12)
+        );
+
+        _check_sum_float_reference(
+            (lanes * 16u) - 1u,
+            UINT32_C(0xDEADBEEF)
+        );
+
+        _check_sum_float_reference(
+            lanes * 16u,
+            UINT32_C(0xCAFEBABE)
+        );
+
+        _check_sum_float_reference(
+            (lanes * 16u) + 1u,
+            UINT32_C(0x13579BDF)
+        );
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_float_tensor_fp_environment(void** state) {
+    (void)state;
+
+    /*
+     * Verify IEEE 754 binary32 characteristics.
+     */
+    assert_int_equal(FLT_RADIX, 2);
+    assert_int_equal(FLT_MANT_DIG, 24);
+    assert_int_equal(FLT_MAX_EXP, 128);
+    assert_int_equal(FLT_MIN_EXP, -125);
+
+    /*
+     * Verify the required rounding mode.
+     */
+    assert_int_equal(fegetround(), FE_TONEAREST);
+
+    /*
+     * Verify that the compiler and execution
+     * environment preserve infinity and NaN.
+     */
+    volatile float infinity = INFINITY;
+    volatile float nan_value = NAN;
+
+    assert_true(isinf(infinity));
+    assert_true(isnan(nan_value));
+
+    /*
+     * Verify that finite arithmetic overflow
+     * produces infinity.
+     */
+    volatile float a = FLT_MAX;
+    volatile float b = FLT_MAX;
+
+    volatile float result = a + b;
+
+    assert_true(isinf(result));
+    assert_false(signbit(result));
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -43216,6 +45153,156 @@ const struct CMUnitTest test_float_tensor[] = {
     /* max_float_tensor — subnormal floating-point values */
     cmocka_unit_test(test_max_float_tensor_positive_subnormal),
     cmocka_unit_test(test_max_float_tensor_negative_subnormal),
+
+    /* Floating-point environment */
+    cmocka_unit_test(test_sum_float_tensor_fp_environment),
+
+    /* Input validation */
+    cmocka_unit_test(test_sum_float_tensor_null_tensor),
+    cmocka_unit_test(test_sum_float_tensor_null_value),
+    cmocka_unit_test(test_sum_float_tensor_null_base),
+    cmocka_unit_test(test_sum_float_tensor_null_data),
+    cmocka_unit_test(test_sum_float_tensor_empty),
+
+    /* Basic arithmetic */
+    cmocka_unit_test(test_sum_float_tensor_single_positive),
+    cmocka_unit_test(test_sum_float_tensor_single_negative),
+    cmocka_unit_test(test_sum_float_tensor_single_zero),
+    cmocka_unit_test(test_sum_float_tensor_single_negative_zero),
+    cmocka_unit_test(test_sum_float_tensor_all_zeros),
+    cmocka_unit_test(test_sum_float_tensor_all_positive),
+    cmocka_unit_test(test_sum_float_tensor_all_negative),
+    cmocka_unit_test(test_sum_float_tensor_ascending),
+    cmocka_unit_test(test_sum_float_tensor_descending),
+    cmocka_unit_test(test_sum_float_tensor_mixed_positive),
+    cmocka_unit_test(test_sum_float_tensor_mixed_negative),
+    cmocka_unit_test(test_sum_float_tensor_exact_cancellation),
+    cmocka_unit_test(test_sum_float_tensor_fractional_values),
+    cmocka_unit_test(test_sum_float_tensor_decimal_values),
+
+    /* Numerical boundaries */
+    cmocka_unit_test(test_sum_float_tensor_single_max),
+    cmocka_unit_test(test_sum_float_tensor_single_negative_max),
+    cmocka_unit_test(test_sum_float_tensor_single_min),
+    cmocka_unit_test(test_sum_float_tensor_single_negative_min),
+    cmocka_unit_test(test_sum_float_tensor_max_with_zeros),
+    cmocka_unit_test(test_sum_float_tensor_negative_max_with_zeros),
+    cmocka_unit_test(test_sum_float_tensor_exact_max),
+    cmocka_unit_test(test_sum_float_tensor_exact_negative_max),
+    cmocka_unit_test(test_sum_float_tensor_exact_max_simd),
+    cmocka_unit_test(test_sum_float_tensor_exact_negative_max_simd),
+    cmocka_unit_test(test_sum_float_tensor_max_cancellation),
+    cmocka_unit_test(test_sum_float_tensor_min_values),
+    cmocka_unit_test(test_sum_float_tensor_epsilon),
+
+    /* Native precision */
+    cmocka_unit_test(test_sum_float_tensor_native_precision),
+    cmocka_unit_test(test_sum_float_tensor_native_precision_negative),
+    cmocka_unit_test(test_sum_float_tensor_native_precision_simd),
+    cmocka_unit_test(test_sum_float_tensor_native_precision_rounding),
+    cmocka_unit_test(test_sum_float_tensor_rounds_to_max),
+    cmocka_unit_test(test_sum_float_tensor_rounds_to_negative_max),
+
+    /* SIMD boundaries */
+    cmocka_unit_test(test_sum_float_tensor_vector_boundaries),
+    cmocka_unit_test(test_sum_float_tensor_multiple_vectors),
+    cmocka_unit_test(test_sum_float_tensor_multiple_vectors_with_tail),
+    cmocka_unit_test(test_sum_float_tensor_large_array),
+    cmocka_unit_test(test_sum_float_tensor_large_fractional_array),
+
+    /* Basic overflow */
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow),
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_near_max),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_near_max),
+    cmocka_unit_test(test_sum_float_tensor_all_positive_max),
+    cmocka_unit_test(test_sum_float_tensor_all_negative_max),
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_last_element),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_last_element),
+
+    /* SIMD lane overflow */
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_same_lane),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_same_lane),
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_each_lane),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_each_lane),
+    cmocka_unit_test(test_sum_float_tensor_overflow_after_many_vectors),
+
+    /* Horizontal reduction */
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_horizontal),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_horizontal),
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_horizontal_multiple),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_horizontal_multiple),
+    cmocka_unit_test(test_sum_float_tensor_exact_max_horizontal),
+    cmocka_unit_test(test_sum_float_tensor_exact_negative_max_horizontal),
+
+    /* Scalar remainder */
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_tail),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_tail),
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_tail_all_widths),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_tail_all_widths),
+    cmocka_unit_test(test_sum_float_tensor_exact_max_tail),
+    cmocka_unit_test(test_sum_float_tensor_exact_negative_max_tail),
+
+    /* Intermediate overflow and cancellation */
+    cmocka_unit_test(test_sum_float_tensor_positive_overflow_before_cancellation),
+    cmocka_unit_test(test_sum_float_tensor_negative_overflow_before_cancellation),
+    cmocka_unit_test(test_sum_float_tensor_positive_safe_cancellation),
+    cmocka_unit_test(test_sum_float_tensor_negative_safe_cancellation),
+
+    /* Infinity */
+    cmocka_unit_test(test_sum_float_tensor_single_positive_infinity),
+    cmocka_unit_test(test_sum_float_tensor_single_negative_infinity),
+    cmocka_unit_test(test_sum_float_tensor_positive_infinity_with_finite),
+    cmocka_unit_test(test_sum_float_tensor_negative_infinity_with_finite),
+    cmocka_unit_test(test_sum_float_tensor_all_positive_infinity),
+    cmocka_unit_test(test_sum_float_tensor_all_negative_infinity),
+    cmocka_unit_test(test_sum_float_tensor_positive_infinity_simd),
+    cmocka_unit_test(test_sum_float_tensor_negative_infinity_simd),
+    cmocka_unit_test(test_sum_float_tensor_positive_infinity_tail),
+    cmocka_unit_test(test_sum_float_tensor_negative_infinity_tail),
+    cmocka_unit_test(test_sum_float_tensor_opposite_infinities),
+    cmocka_unit_test(test_sum_float_tensor_opposite_infinities_simd),
+    cmocka_unit_test(test_sum_float_tensor_opposite_infinities_horizontal),
+    cmocka_unit_test(test_sum_float_tensor_opposite_infinities_tail),
+
+    /* NaN */
+    cmocka_unit_test(test_sum_float_tensor_single_nan),
+    cmocka_unit_test(test_sum_float_tensor_nan_at_front),
+    cmocka_unit_test(test_sum_float_tensor_nan_at_end),
+    cmocka_unit_test(test_sum_float_tensor_all_nan),
+    cmocka_unit_test(test_sum_float_tensor_nan_simd),
+    cmocka_unit_test(test_sum_float_tensor_nan_tail),
+    cmocka_unit_test(test_sum_float_tensor_nan_with_infinity),
+    cmocka_unit_test(test_sum_float_tensor_nan_with_max),
+
+    /* Overflow precedence */
+    cmocka_unit_test(test_sum_float_tensor_overflow_before_nan),
+    cmocka_unit_test(test_sum_float_tensor_overflow_before_infinity),
+    cmocka_unit_test(test_sum_float_tensor_nan_before_large_values),
+    cmocka_unit_test(test_sum_float_tensor_infinity_before_large_values),
+    cmocka_unit_test(test_sum_float_tensor_negative_infinity_before_large_values),
+
+    /* Subnormal values */
+    cmocka_unit_test(test_sum_float_tensor_single_subnormal),
+    cmocka_unit_test(test_sum_float_tensor_negative_subnormal),
+    cmocka_unit_test(test_sum_float_tensor_subnormal_cancellation),
+    cmocka_unit_test(test_sum_float_tensor_subnormal_simd),
+    cmocka_unit_test(test_sum_float_tensor_subnormal_result),
+
+    /* Data integrity */
+    cmocka_unit_test(test_sum_float_tensor_preserves_input),
+    cmocka_unit_test(test_sum_float_tensor_preserves_input_on_overflow),
+    cmocka_unit_test(test_sum_float_tensor_repeated_calls),
+    cmocka_unit_test(test_sum_float_tensor_repeated_overflow_calls),
+    cmocka_unit_test(test_sum_float_tensor_overwrites_output),
+    cmocka_unit_test(test_sum_float_tensor_unused_capacity),
+    cmocka_unit_test(test_sum_float_tensor_success_after_overflow),
+
+    /* Independent reference comparisons */
+    cmocka_unit_test(test_sum_float_tensor_reference_small),
+    cmocka_unit_test(test_sum_float_tensor_reference_large),
+    cmocka_unit_test(test_sum_float_tensor_reference_random),
+    cmocka_unit_test(test_sum_float_tensor_reference_vector_boundaries),
 };
 
 const size_t test_float_tensor_count = sizeof(test_float_tensor) /

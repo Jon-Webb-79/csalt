@@ -374,6 +374,23 @@ error_code_t max_float_tensor(const float_tensor_t* t, float* value) {
                          t->base->len,
                          value);
 }
+// -------------------------------------------------------------------------------- 
+
+error_code_t sum_float_tensor(
+    const float_tensor_t* t,
+    float* value
+) {
+    if (t == NULL || value == NULL)  return NULL_POINTER;
+    if (t->base == NULL)             return NULL_POINTER;
+    if (t->base->data == NULL)       return EMPTY;
+    if (t->base->len == 0u)          return EMPTY;
+
+    return simd_sum_float(
+        (const float*)t->base->data,
+        t->base->len,
+        value
+    );
+}
 // ================================================================================
 // ================================================================================
 // eof

@@ -204,6 +204,185 @@ static inline error_code_t simd_max_float(const float* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_float_checked_add(
+    float* sum,
+    float value
+) {
+    const float result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_float_tail(
+    const float* data,
+    size_t i,
+    size_t len,
+    float sum,
+    float* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_float_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_float_reduce(
+    const float* partial,
+    size_t lanes,
+    float* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_float_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#define FLOAT_SUM_SVE_MAX_LANES 64u
+// ================================================================================
+
+static inline bool _sum_float_overflow_sve(
+    svbool_t pg,
+    svfloat32_t a,
+    svfloat32_t b,
+    svfloat32_t result
+) {
+    /*
+     * Remove the sign bits.
+     */
+    const svfloat32_t abs_a = svabs_f32_x(pg, a);
+    const svfloat32_t abs_b = svabs_f32_x(pg, b);
+
+    const svfloat32_t abs_result = svabs_f32_x(
+        pg,
+        result
+    );
+
+    /*
+     * Identify finite operands.
+     */
+    const svbool_t finite_a = svcmple_n_f32(
+        pg,
+        abs_a,
+        FLT_MAX
+    );
+
+    const svbool_t finite_b = svcmple_n_f32(
+        pg,
+        abs_b,
+        FLT_MAX
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const svbool_t infinite_result = svcmpeq_n_f32(
+        pg,
+        abs_result,
+        INFINITY
+    );
+
+    /*
+     * Combine the predicates.
+     */
+    const svbool_t finite_operands = svand_b_z(
+        pg,
+        finite_a,
+        finite_b
+    );
+
+    const svbool_t overflow = svand_b_z(
+        pg,
+        finite_operands,
+        infinite_result
+    );
+
+    return svptest_any(pg, overflow);
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_float(
+    const float* data,
+    size_t len,
+    float* value
+) {
+    const size_t lanes = svcntw();
+
+    const svbool_t pg = svptrue_b32();
+
+    svfloat32_t acc = svdup_n_f32(0.0f);
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const svfloat32_t v = svld1_f32(
+            pg,
+            data + i
+        );
+
+        const svfloat32_t next = svadd_f32_x(
+            pg,
+            acc,
+            v
+        );
+
+        if (_sum_float_overflow_sve(pg, acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * The architectural maximum SVE vector length
+     * is 2048 bits, corresponding to 64 floats.
+     *
+     * A fixed-size array avoids variable-length
+     * arrays and dynamic memory allocation.
+     */
+    float partial[FLOAT_SUM_SVE_MAX_LANES];
+
+    svst1_f32(pg, partial, acc);
+
+    float sum = 0.0f;
+
+    if (!_sum_float_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_float_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE_FLOAT_INL */
