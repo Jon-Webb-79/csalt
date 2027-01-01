@@ -346,6 +346,186 @@ static inline error_code_t simd_max_double(const double* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_double_checked_add(
+    double* sum,
+    double value
+) {
+    const double result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_double_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_double_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#include <immintrin.h>
+// ================================================================================
+
+static inline bool _sum_double_overflow_avx512(
+    __m512d a,
+    __m512d b,
+    __m512d result
+) {
+    const __m512i abs_mask = _mm512_set1_epi64(
+        INT64_MAX
+    );
+
+    const __m512d max_finite = _mm512_set1_pd(DBL_MAX);
+    const __m512d infinity   = _mm512_set1_pd(INFINITY);
+
+    /*
+     * Remove the sign bits using AVX512F
+     * integer bitwise operations.
+     */
+    const __m512d abs_a = _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(a),
+            abs_mask
+        )
+    );
+
+    const __m512d abs_b = _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(b),
+            abs_mask
+        )
+    );
+
+    const __m512d abs_result = _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(result),
+            abs_mask
+        )
+    );
+
+    /*
+     * Generate masks identifying finite operands.
+     */
+    const __mmask8 finite_a = _mm512_cmp_pd_mask(
+        abs_a,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    const __mmask8 finite_b = _mm512_cmp_pd_mask(
+        abs_b,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    /*
+     * Generate a mask identifying infinite results.
+     */
+    const __mmask8 infinite_result = _mm512_cmp_pd_mask(
+        abs_result,
+        infinity,
+        _CMP_EQ_OQ
+    );
+
+    /*
+     * Each bit represents one double-precision
+     * accumulator lane.
+     */
+    const __mmask8 overflow = (__mmask8)(
+        finite_a & finite_b & infinite_result
+    );
+
+    return overflow != (__mmask8)0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_double(
+    const double* data,
+    size_t len,
+    double* value
+) {
+    const size_t lanes = 8u;
+
+    __m512d acc = _mm512_setzero_pd();
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const __m512d v = _mm512_loadu_pd(data + i);
+
+        const __m512d next = _mm512_add_pd(acc, v);
+
+        if (_sum_double_overflow_avx512(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * Perform checked horizontal reduction
+     * rather than using _mm512_reduce_add_pd().
+     */
+    double partial[8];
+
+    _mm512_storeu_pd(partial, acc);
+
+    double sum = 0.0;
+
+    if (!_sum_double_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_double_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_DOUBLE_INL */

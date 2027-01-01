@@ -117,6 +117,78 @@ static inline error_code_t simd_max_double(const double* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_double_checked_add(
+    double* sum,
+    double value
+) {
+    const double result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_double_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_double_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_double(
+    const double* data,
+    size_t len,
+    double* value
+) {
+    return _sum_double_tail(
+        data,
+        0u,
+        len,
+        0.0,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SCALAR_DOUBLE_INL */

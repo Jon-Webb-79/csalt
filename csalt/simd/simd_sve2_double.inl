@@ -200,6 +200,199 @@ static inline error_code_t simd_max_double(const double* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_double_checked_add(
+    double* sum,
+    double value
+) {
+    const double result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_double_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_double_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#define DOUBLE_SUM_SVE_MAX_LANES 32u
+// ================================================================================
+
+static inline bool _sum_double_overflow_sve(
+    svbool_t pg,
+    svfloat64_t a,
+    svfloat64_t b,
+    svfloat64_t result
+) {
+    /*
+     * Remove the sign bits.
+     */
+    const svfloat64_t abs_a = svabs_f64_x(
+        pg,
+        a
+    );
+
+    const svfloat64_t abs_b = svabs_f64_x(
+        pg,
+        b
+    );
+
+    const svfloat64_t abs_result = svabs_f64_x(
+        pg,
+        result
+    );
+
+    /*
+     * Identify finite operands.
+     */
+    const svbool_t finite_a = svcmple_n_f64(
+        pg,
+        abs_a,
+        DBL_MAX
+    );
+
+    const svbool_t finite_b = svcmple_n_f64(
+        pg,
+        abs_b,
+        DBL_MAX
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const svbool_t infinite_result = svcmpeq_n_f64(
+        pg,
+        abs_result,
+        INFINITY
+    );
+
+    /*
+     * Identify lanes containing two finite operands.
+     */
+    const svbool_t finite_operands = svand_b_z(
+        pg,
+        finite_a,
+        finite_b
+    );
+
+    /*
+     * Identify numerical overflow.
+     */
+    const svbool_t overflow = svand_b_z(
+        pg,
+        finite_operands,
+        infinite_result
+    );
+
+    return svptest_any(pg, overflow);
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_double(
+    const double* data,
+    size_t len,
+    double* value
+) {
+    const size_t lanes = svcntd();
+
+    const svbool_t pg = svptrue_b64();
+
+    svfloat64_t acc = svdup_n_f64(0.0);
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const svfloat64_t v = svld1_f64(
+            pg,
+            data + i
+        );
+
+        const svfloat64_t next = svadd_f64_x(
+            pg,
+            acc,
+            v
+        );
+
+        if (_sum_double_overflow_sve(pg, acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * The maximum SVE vector length is 2048 bits,
+     * corresponding to 32 double-precision values.
+     *
+     * A fixed-size array avoids variable-length
+     * arrays and dynamic memory allocation.
+     */
+    double partial[DOUBLE_SUM_SVE_MAX_LANES];
+
+    svst1_f64(pg, partial, acc);
+
+    double sum = 0.0;
+
+    if (!_sum_double_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    /*
+     * Use checked scalar arithmetic for the
+     * remaining elements.
+     */
+    return _sum_double_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_SVE2_DOUBLE_INL */

@@ -332,6 +332,175 @@ static inline error_code_t simd_max_double(const double* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_double_checked_add(
+    double* sum,
+    double value
+) {
+    const double result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_double_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_double_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_double_overflow_avx(
+    __m256d a,
+    __m256d b,
+    __m256d result
+) {
+    const __m256d sign_mask = _mm256_set1_pd(-0.0);
+
+    const __m256d max_finite = _mm256_set1_pd(DBL_MAX);
+    const __m256d infinity   = _mm256_set1_pd(INFINITY);
+
+    /*
+     * Remove the sign bits.
+     */
+    const __m256d abs_a = _mm256_andnot_pd(
+        sign_mask,
+        a
+    );
+
+    const __m256d abs_b = _mm256_andnot_pd(
+        sign_mask,
+        b
+    );
+
+    const __m256d abs_result = _mm256_andnot_pd(
+        sign_mask,
+        result
+    );
+
+    /*
+     * Ordered, quiet comparisons identify
+     * finite operands.
+     */
+    const __m256d finite_a = _mm256_cmp_pd(
+        abs_a,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    const __m256d finite_b = _mm256_cmp_pd(
+        abs_b,
+        max_finite,
+        _CMP_LE_OQ
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const __m256d infinite_result = _mm256_cmp_pd(
+        abs_result,
+        infinity,
+        _CMP_EQ_OQ
+    );
+
+    /*
+     * Combine the comparison masks.
+     */
+    const __m256d overflow = _mm256_and_pd(
+        _mm256_and_pd(finite_a, finite_b),
+        infinite_result
+    );
+
+    return _mm256_movemask_pd(overflow) != 0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_double(
+    const double* data,
+    size_t len,
+    double* value
+) {
+    const size_t lanes = 4u;
+
+    __m256d acc = _mm256_setzero_pd();
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const __m256d v = _mm256_loadu_pd(data + i);
+
+        const __m256d next = _mm256_add_pd(acc, v);
+
+        if (_sum_double_overflow_avx(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * Store accumulator lanes for checked
+     * horizontal reduction.
+     */
+    double partial[4];
+
+    _mm256_storeu_pd(partial, acc);
+
+    double sum = 0.0;
+
+    if (!_sum_double_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_double_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX2_DOUBLE_INL */

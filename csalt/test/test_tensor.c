@@ -49568,6 +49568,2286 @@ static void test_max_double_tensor_extended_range(void** state) {
 
     return_double_tensor(arr);
 }
+// -------------------------------------------------------------------------------- 
+
+#define SUM_DOUBLE_TEST_SENTINEL (-123456789.625)
+// ================================================================================
+
+static void _check_sum_double_tensor(
+    const double* data,
+    size_t len,
+    error_code_t expected_error,
+    double expected_value
+) {
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_double_array(arr, data[i]);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, expected_error);
+
+    if (expected_error != NO_ERROR) {
+        assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+    } else if (isnan(expected_value)) {
+        assert_true(isnan(value));
+    } else if (isinf(expected_value)) {
+        assert_true(isinf(value));
+
+        assert_true(
+            (signbit(value) != 0) ==
+            (signbit(expected_value) != 0)
+        );
+    } else {
+        assert_true(isfinite(value));
+        assert_true(value == expected_value);
+    }
+}
+// ================================================================================
+
+static void _check_sum_double_pattern(size_t len) {
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    int64_t expected = INT64_C(0);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const int32_t element = (int32_t)(i % 17u) - 8;
+
+        push_back_double_array(arr, (double)element);
+
+        expected += (int64_t)element;
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == (double)expected);
+}
+// ================================================================================
+
+static uint64_t _sum_double_test_random(uint64_t* state) {
+    uint64_t x = *state;
+
+    x ^= x << 13u;
+    x ^= x >> 7u;
+    x ^= x << 17u;
+
+    *state = x;
+
+    return x;
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_fp_environment(void** state) {
+    (void)state;
+
+    /*
+     * Verify IEEE 754 binary64 characteristics.
+     */
+    assert_int_equal(FLT_RADIX, 2);
+    assert_int_equal(DBL_MANT_DIG, 53);
+    assert_int_equal(DBL_MAX_EXP, 1024);
+    assert_int_equal(DBL_MIN_EXP, -1021);
+
+    /*
+     * Verify the required rounding mode.
+     */
+    assert_int_equal(fegetround(), FE_TONEAREST);
+
+    /*
+     * Verify infinity and NaN support.
+     */
+    volatile double infinity = (double)INFINITY;
+    volatile double nan_value = (double)NAN;
+
+    assert_true(isinf(infinity));
+    assert_true(isnan(nan_value));
+
+    /*
+     * Verify positive finite arithmetic overflow.
+     */
+    volatile double a = DBL_MAX;
+    volatile double b = DBL_MAX;
+
+    volatile double positive_result = a + b;
+
+    assert_true(isinf(positive_result));
+    assert_false(signbit(positive_result));
+
+    /*
+     * Verify negative finite arithmetic overflow.
+     */
+    a = -DBL_MAX;
+    b = -DBL_MAX;
+
+    volatile double negative_result = a + b;
+
+    assert_true(isinf(negative_result));
+    assert_true(signbit(negative_result));
+
+    /*
+     * Verify round-to-nearest, ties-to-even behavior
+     * at the binary64 integer precision boundary.
+     */
+    volatile double large = 0x1.0p53;
+    volatile double small = 1.0;
+
+    volatile double rounded = large + small;
+
+    assert_true(rounded == large);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_null_tensor(void** state) {
+    (void)state;
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    assert_int_equal(
+        sum_double_tensor(NULL, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_null_value(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, 1.0);
+
+    const error_code_t err = sum_double_tensor(arr, NULL);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NULL_POINTER);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_null_base(void** state) {
+    (void)state;
+
+    double_tensor_t arr = {0};
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    assert_int_equal(
+        sum_double_tensor(&arr, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_null_data(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, 1.0);
+
+    void* original_data = arr->base->data;
+
+    arr->base->data = NULL;
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    arr->base->data = original_data;
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_empty(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, EMPTY);
+    assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_single_positive(void** state) {
+    (void)state;
+
+    const double data[] = {42.5};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, 42.5);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_negative(void** state) {
+    (void)state;
+
+    const double data[] = {-42.5};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, -42.5);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_zero(void** state) {
+    (void)state;
+
+    const double data[] = {0.0};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_negative_zero(void** state) {
+    (void)state;
+
+    const double data[] = {-0.0};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_zeros(void** state) {
+    (void)state;
+
+    const double data[128] = {0.0};
+
+    _check_sum_double_tensor(data, 128u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_positive(void** state) {
+    (void)state;
+
+    double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = 2.5;
+    }
+
+    _check_sum_double_tensor(data, 128u, NO_ERROR, 320.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_negative(void** state) {
+    (void)state;
+
+    double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = -2.5;
+    }
+
+    _check_sum_double_tensor(data, 128u, NO_ERROR, -320.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_ascending(void** state) {
+    (void)state;
+
+    double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (double)(i + 1u);
+    }
+
+    _check_sum_double_tensor(data, 128u, NO_ERROR, 8256.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_descending(void** state) {
+    (void)state;
+
+    double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (double)(128u - i);
+    }
+
+    _check_sum_double_tensor(data, 128u, NO_ERROR, 8256.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_mixed_positive(void** state) {
+    (void)state;
+
+    const double data[] = {
+        10.0, -5.0, 2.5, -1.0,
+        0.0, 3.25, -0.75
+    };
+
+    _check_sum_double_tensor(data, 7u, NO_ERROR, 9.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_mixed_negative(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -10.0, 5.0, -2.5, 1.0,
+        0.0, -3.25, 0.75
+    };
+
+    _check_sum_double_tensor(data, 7u, NO_ERROR, -9.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_cancellation(void** state) {
+    (void)state;
+
+    double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = ((i % 2u) == 0u) ? 8.5 : -8.5;
+    }
+
+    _check_sum_double_tensor(data, 128u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_fractional_values(void** state) {
+    (void)state;
+
+    const double data[] = {
+        0.5, 0.25, 0.125, 0.0625
+    };
+
+    _check_sum_double_tensor(data, 4u, NO_ERROR, 0.9375);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_decimal_values(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 100u; ++i) {
+        push_back_double_array(arr, 0.1);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        fabs(value - 10.0) <=
+        (128.0 * DBL_EPSILON * 10.0)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_single_max(void** state) {
+    (void)state;
+
+    const double data[] = {DBL_MAX};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_negative_max(void** state) {
+    (void)state;
+
+    const double data[] = {-DBL_MAX};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, -DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_min(void** state) {
+    (void)state;
+
+    const double data[] = {DBL_MIN};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, DBL_MIN);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_negative_min(void** state) {
+    (void)state;
+
+    const double data[] = {-DBL_MIN};
+
+    _check_sum_double_tensor(data, 1u, NO_ERROR, -DBL_MIN);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_max_with_zeros(void** state) {
+    (void)state;
+
+    double data[65] = {0.0};
+
+    data[32] = DBL_MAX;
+
+    _check_sum_double_tensor(data, 65u, NO_ERROR, DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_max_with_zeros(void** state) {
+    (void)state;
+
+    double data[65] = {0.0};
+
+    data[32] = -DBL_MAX;
+
+    _check_sum_double_tensor(data, 65u, NO_ERROR, -DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX * 0.5,
+        DBL_MAX * 0.5
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_negative_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -DBL_MAX * 0.5,
+        -DBL_MAX * 0.5
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, -DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_max_simd(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0]  = DBL_MAX * 0.5;
+    data[32] = DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(data, 64u, NO_ERROR, DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_negative_max_simd(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0]  = -DBL_MAX * 0.5;
+    data[32] = -DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(data, 64u, NO_ERROR, -DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_max_cancellation(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        -DBL_MAX
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_min_values(void** state) {
+    (void)state;
+
+    double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = DBL_MIN;
+    }
+
+    _check_sum_double_tensor(
+        data,
+        128u,
+        NO_ERROR,
+        128.0 * DBL_MIN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_epsilon(void** state) {
+    (void)state;
+
+    const double data[] = {
+        1.0,
+        DBL_EPSILON
+    };
+
+    _check_sum_double_tensor(
+        data,
+        2u,
+        NO_ERROR,
+        1.0 + DBL_EPSILON
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_rounds_to_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        1.0
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, DBL_MAX);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_rounds_to_negative_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -DBL_MAX,
+        -1.0
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, -DBL_MAX);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_native_precision(void** state) {
+    (void)state;
+
+    const double data[] = {
+        0x1.0p53,
+        1.0,
+        -0x1.0p53
+    };
+
+    /*
+     * This sequence produces zero under the current
+     * scalar and supported SIMD reduction orders.
+     */
+    _check_sum_double_tensor(data, 3u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_native_precision_negative(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -0x1.0p53,
+        -1.0,
+        0x1.0p53
+    };
+
+    _check_sum_double_tensor(data, 3u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_native_precision_rounding(void** state) {
+    (void)state;
+
+    const double data[] = {
+        1.0,
+        DBL_EPSILON * 0.5
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, 1.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_native_precision_simd(void** state) {
+    (void)state;
+
+    bool observed_native_rounding = false;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        const size_t len = 3u * lanes;
+
+        double data[96] = {0.0};
+
+        data[0]          = 0x1.0p53;
+        data[lanes]      = 1.0;
+        data[2u * lanes] = -0x1.0p53;
+
+        double_tensor_t* arr = _make_double_array(len, false);
+        assert_non_null(arr);
+
+        for (size_t i = 0u; i < len; ++i) {
+            push_back_double_array(arr, data[i]);
+        }
+
+        double value = SUM_DOUBLE_TEST_SENTINEL;
+
+        const error_code_t err = sum_double_tensor(arr, &value);
+
+        return_double_tensor(arr);
+
+        assert_int_equal(err, NO_ERROR);
+
+        /*
+         * Depending on the actual SIMD width,
+         * either result may be valid.
+         */
+        assert_true((value == 0.0) || (value == 1.0));
+
+        if (value == 0.0) {
+            observed_native_rounding = true;
+        }
+    }
+
+    /*
+     * At least one arrangement places all three
+     * nonzero values in the same accumulator lane.
+     */
+    assert_true(observed_native_rounding);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_preserves_double_precision(void** state) {
+    (void)state;
+
+    /*
+     * This value cannot be represented exactly
+     * using single-precision arithmetic.
+     */
+    const double data[] = {
+        0x1.0p24,
+        1.0
+    };
+
+    _check_sum_double_tensor(
+        data,
+        2u,
+        NO_ERROR,
+        16777217.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_preserves_double_range(void** state) {
+    (void)state;
+
+    /*
+     * These values exceed the finite float range
+     * but are readily representable as doubles.
+     */
+    const double data[] = {
+        0x1.0p200,
+        0x1.0p200
+    };
+
+    _check_sum_double_tensor(
+        data,
+        2u,
+        NO_ERROR,
+        0x1.0p201
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_vector_boundaries(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 65u; ++len) {
+        _check_sum_double_pattern(len);
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_multiple_vectors(void** state) {
+    (void)state;
+
+    _check_sum_double_pattern(4096u);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_multiple_vectors_with_tail(void** state) {
+    (void)state;
+
+    _check_sum_double_pattern(4097u);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_large_array(void** state) {
+    (void)state;
+
+    _check_sum_double_pattern(100003u);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_large_fractional_array(void** state) {
+    (void)state;
+
+    const size_t len = 100003u;
+
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_double_array(arr, 0.125);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 12500.375);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_positive_overflow(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -DBL_MAX,
+        -DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_overflow_near_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        DBL_MAX * 0.125
+    };
+
+    _check_sum_double_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_near_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -DBL_MAX,
+        -DBL_MAX * 0.125
+    };
+
+    _check_sum_double_tensor(
+        data, 2u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_positive_max(void** state) {
+    (void)state;
+
+    double data[64];
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = DBL_MAX;
+    }
+
+    _check_sum_double_tensor(
+        data, 64u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_negative_max(void** state) {
+    (void)state;
+
+    double data[64];
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = -DBL_MAX;
+    }
+
+    _check_sum_double_tensor(
+        data, 64u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_overflow_last_element(void** state) {
+    (void)state;
+
+    double data[65] = {0.0};
+
+    data[0]  = DBL_MAX;
+    data[64] = DBL_MAX;
+
+    _check_sum_double_tensor(
+        data, 65u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_last_element(void** state) {
+    (void)state;
+
+    double data[65] = {0.0};
+
+    data[0]  = -DBL_MAX;
+    data[64] = -DBL_MAX;
+
+    _check_sum_double_tensor(
+        data, 65u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_positive_overflow_same_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        double data[64] = {0.0};
+
+        data[0]     = DBL_MAX;
+        data[lanes] = DBL_MAX;
+
+        _check_sum_double_tensor(
+            data,
+            2u * lanes,
+            NUMERIC_OVERFLOW,
+            0.0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_same_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        double data[64] = {0.0};
+
+        data[0]     = -DBL_MAX;
+        data[lanes] = -DBL_MAX;
+
+        _check_sum_double_tensor(
+            data,
+            2u * lanes,
+            NUMERIC_OVERFLOW,
+            0.0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_overflow_each_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        for (size_t lane = 0u; lane < lanes; ++lane) {
+            double data[64] = {0.0};
+
+            data[lane]         = DBL_MAX;
+            data[lane + lanes] = DBL_MAX;
+
+            _check_sum_double_tensor(
+                data,
+                2u * lanes,
+                NUMERIC_OVERFLOW,
+                0.0
+            );
+        }
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_each_lane(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        for (size_t lane = 0u; lane < lanes; ++lane) {
+            double data[64] = {0.0};
+
+            data[lane]         = -DBL_MAX;
+            data[lane + lanes] = -DBL_MAX;
+
+            _check_sum_double_tensor(
+                data,
+                2u * lanes,
+                NUMERIC_OVERFLOW,
+                0.0
+            );
+        }
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_overflow_after_many_vectors(void** state) {
+    (void)state;
+
+    const size_t len = 32768u;
+
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const double element =
+            ((i == 0u) || (i == len - 1u))
+            ? DBL_MAX
+            : 0.0;
+
+        push_back_double_array(arr, element);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_positive_overflow_horizontal(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = DBL_MAX;
+    data[1] = DBL_MAX;
+
+    _check_sum_double_tensor(
+        data, 64u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_horizontal(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = -DBL_MAX;
+    data[1] = -DBL_MAX;
+
+    _check_sum_double_tensor(
+        data, 64u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_overflow_horizontal_multiple(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = DBL_MAX * 0.5;
+    data[1] = DBL_MAX * 0.5;
+    data[2] = DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(
+        data, 64u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_horizontal_multiple(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = -DBL_MAX * 0.5;
+    data[1] = -DBL_MAX * 0.5;
+    data[2] = -DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(
+        data, 64u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_max_horizontal(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = DBL_MAX * 0.5;
+    data[1] = DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, DBL_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_negative_max_horizontal(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = -DBL_MAX * 0.5;
+    data[1] = -DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, -DBL_MAX
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_positive_overflow_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[0]  = DBL_MAX;
+    data[32] = DBL_MAX;
+
+    _check_sum_double_tensor(
+        data, 33u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[0]  = -DBL_MAX;
+    data[32] = -DBL_MAX;
+
+    _check_sum_double_tensor(
+        data, 33u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_overflow_tail_all_widths(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        double data[33] = {0.0};
+
+        data[0]     = DBL_MAX;
+        data[lanes] = DBL_MAX;
+
+        _check_sum_double_tensor(
+            data,
+            lanes + 1u,
+            NUMERIC_OVERFLOW,
+            0.0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_tail_all_widths(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        double data[33] = {0.0};
+
+        data[0]     = -DBL_MAX;
+        data[lanes] = -DBL_MAX;
+
+        _check_sum_double_tensor(
+            data,
+            lanes + 1u,
+            NUMERIC_OVERFLOW,
+            0.0
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_max_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[0]  = DBL_MAX * 0.5;
+    data[32] = DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(
+        data, 33u, NO_ERROR, DBL_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_exact_negative_max_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[0]  = -DBL_MAX * 0.5;
+    data[32] = -DBL_MAX * 0.5;
+
+    _check_sum_double_tensor(
+        data, 33u, NO_ERROR, -DBL_MAX
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_positive_overflow_before_cancellation(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        DBL_MAX,
+        -DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_overflow_before_cancellation(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -DBL_MAX,
+        -DBL_MAX,
+        DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_safe_cancellation(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        -DBL_MAX,
+        DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, DBL_MAX
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_safe_cancellation(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -DBL_MAX,
+        DBL_MAX,
+        -DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, -DBL_MAX
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_single_positive_infinity(void** state) {
+    (void)state;
+
+    const double data[] = {(double)INFINITY};
+
+    _check_sum_double_tensor(
+        data, 1u, NO_ERROR, (double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_single_negative_infinity(void** state) {
+    (void)state;
+
+    const double data[] = {-(double)INFINITY};
+
+    _check_sum_double_tensor(
+        data, 1u, NO_ERROR, -(double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_infinity_with_finite(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)INFINITY,
+        10.0,
+        -20.0
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_infinity_with_finite(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -(double)INFINITY,
+        10.0,
+        -20.0
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, -(double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_positive_infinity(void** state) {
+    (void)state;
+
+    double data[64];
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = (double)INFINITY;
+    }
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, (double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_negative_infinity(void** state) {
+    (void)state;
+
+    double data[64];
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = -(double)INFINITY;
+    }
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, -(double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_infinity_simd(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[16] = (double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, (double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_infinity_simd(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[16] = -(double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, -(double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_positive_infinity_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[32] = (double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 33u, NO_ERROR, (double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_infinity_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[32] = -(double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 33u, NO_ERROR, -(double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_opposite_infinities(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)INFINITY,
+        -(double)INFINITY
+    };
+
+    _check_sum_double_tensor(
+        data, 2u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_opposite_infinities_simd(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0]  = (double)INFINITY;
+    data[32] = -(double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_opposite_infinities_horizontal(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[0] = (double)INFINITY;
+    data[1] = -(double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_opposite_infinities_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[0]  = (double)INFINITY;
+    data[32] = -(double)INFINITY;
+
+    _check_sum_double_tensor(
+        data, 33u, NO_ERROR, (double)NAN
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_single_nan(void** state) {
+    (void)state;
+
+    const double data[] = {(double)NAN};
+
+    _check_sum_double_tensor(
+        data, 1u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_at_front(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)NAN,
+        1.0,
+        2.0
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_at_end(void** state) {
+    (void)state;
+
+    const double data[] = {
+        1.0,
+        2.0,
+        (double)NAN
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_all_nan(void** state) {
+    (void)state;
+
+    double data[64];
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = (double)NAN;
+    }
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_simd(void** state) {
+    (void)state;
+
+    double data[64] = {0.0};
+
+    data[16] = (double)NAN;
+
+    _check_sum_double_tensor(
+        data, 64u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_tail(void** state) {
+    (void)state;
+
+    double data[33] = {0.0};
+
+    data[32] = (double)NAN;
+
+    _check_sum_double_tensor(
+        data, 33u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_with_infinity(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)INFINITY,
+        (double)NAN,
+        -(double)INFINITY
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_with_max(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)NAN,
+        DBL_MAX,
+        -DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)NAN
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_overflow_before_nan(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        DBL_MAX,
+        (double)NAN
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_overflow_before_infinity(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_MAX,
+        DBL_MAX,
+        (double)INFINITY
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NUMERIC_OVERFLOW, 0.0
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_nan_before_large_values(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)NAN,
+        DBL_MAX,
+        DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)NAN
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_infinity_before_large_values(void** state) {
+    (void)state;
+
+    const double data[] = {
+        (double)INFINITY,
+        DBL_MAX,
+        DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, (double)INFINITY
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_infinity_before_large_values(void** state) {
+    (void)state;
+
+    const double data[] = {
+        -(double)INFINITY,
+        -DBL_MAX,
+        -DBL_MAX
+    };
+
+    _check_sum_double_tensor(
+        data, 3u, NO_ERROR, -(double)INFINITY
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_simd_overflow_with_nan(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        double data[64] = {0.0};
+
+        data[0]     = DBL_MAX;
+        data[1]     = (double)NAN;
+        data[lanes] = DBL_MAX;
+
+        double_tensor_t* arr =
+            _make_double_array(2u * lanes, false);
+
+        assert_non_null(arr);
+
+        for (size_t i = 0u; i < 2u * lanes; ++i) {
+            push_back_double_array(arr, data[i]);
+        }
+
+        double value = SUM_DOUBLE_TEST_SENTINEL;
+
+        const error_code_t err =
+            sum_double_tensor(arr, &value);
+
+        return_double_tensor(arr);
+
+        if (err == NUMERIC_OVERFLOW) {
+            assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+        } else {
+            assert_int_equal(err, NO_ERROR);
+            assert_true(isnan(value));
+        }
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_simd_overflow_with_infinity(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        double data[64] = {0.0};
+
+        data[0]     = DBL_MAX;
+        data[1]     = (double)INFINITY;
+        data[lanes] = DBL_MAX;
+
+        double_tensor_t* arr =
+            _make_double_array(2u * lanes, false);
+
+        assert_non_null(arr);
+
+        for (size_t i = 0u; i < 2u * lanes; ++i) {
+            push_back_double_array(arr, data[i]);
+        }
+
+        double value = SUM_DOUBLE_TEST_SENTINEL;
+
+        const error_code_t err =
+            sum_double_tensor(arr, &value);
+
+        return_double_tensor(arr);
+
+        if (err == NUMERIC_OVERFLOW) {
+            assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+        } else {
+            assert_int_equal(err, NO_ERROR);
+            assert_true(isinf(value));
+            assert_false(signbit(value));
+        }
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_single_subnormal(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(1u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, DBL_TRUE_MIN);
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == DBL_TRUE_MIN) ||
+        (value == 0.0)
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_negative_subnormal(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(1u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, -DBL_TRUE_MIN);
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == -DBL_TRUE_MIN) ||
+        (value == 0.0)
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_subnormal_cancellation(void** state) {
+    (void)state;
+
+    const double data[] = {
+        DBL_TRUE_MIN,
+        -DBL_TRUE_MIN
+    };
+
+    _check_sum_double_tensor(data, 2u, NO_ERROR, 0.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_subnormal_simd(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(64u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        push_back_double_array(arr, DBL_TRUE_MIN);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == 64.0 * DBL_TRUE_MIN) ||
+        (value == 0.0)
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_subnormal_result(void** state) {
+    (void)state;
+
+    /*
+     * Both input values are normal, but their
+     * difference is subnormal.
+     */
+    const double data[] = {
+        DBL_MIN,
+        -0x1.0000000000001p-1022
+    };
+
+    double_tensor_t* arr = _make_double_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, data[0]);
+    push_back_double_array(arr, data[1]);
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == -DBL_TRUE_MIN) ||
+        (value == 0.0)
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_smallest_normal_from_subnormals(void** state) {
+    (void)state;
+
+    /*
+     * Each input is subnormal, but their exact
+     * mathematical sum is DBL_MIN.
+     */
+    const double data[] = {
+        0x1.0p-1023,
+        0x1.0p-1023
+    };
+
+    double_tensor_t* arr = _make_double_array(2u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, data[0]);
+    push_back_double_array(arr, data[1]);
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+
+    assert_true(
+        (value == DBL_MIN) ||
+        (value == 0.0)
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_preserves_input(void** state) {
+    (void)state;
+
+    const size_t len = 65u;
+
+    double original[65];
+
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        original[i] = (double)(i + 1u);
+
+        push_back_double_array(arr, original[i]);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    const size_t actual_len = arr->base->len;
+
+    const bool unchanged =
+        memcmp(
+            arr->base->data,
+            original,
+            sizeof(original)
+        ) == 0;
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_int_equal(actual_len, len);
+    assert_true(unchanged);
+    assert_true(value == 2145.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_preserves_input_on_overflow(void** state) {
+    (void)state;
+
+    double original[64] = {0.0};
+
+    original[0]  = DBL_MAX;
+    original[32] = DBL_MAX;
+
+    double_tensor_t* arr = _make_double_array(64u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        push_back_double_array(arr, original[i]);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    const size_t actual_len = arr->base->len;
+
+    const bool unchanged =
+        memcmp(
+            arr->base->data,
+            original,
+            sizeof(original)
+        ) == 0;
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NUMERIC_OVERFLOW);
+    assert_int_equal(actual_len, 64u);
+    assert_true(unchanged);
+    assert_true(value == SUM_DOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_repeated_calls(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(65u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 65u; ++i) {
+        push_back_double_array(arr, -2.5);
+    }
+
+    double value1 = 0.0;
+    double value2 = 1.0;
+    double value3 = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err1 = sum_double_tensor(arr, &value1);
+    const error_code_t err2 = sum_double_tensor(arr, &value2);
+    const error_code_t err3 = sum_double_tensor(arr, &value3);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err1, NO_ERROR);
+    assert_int_equal(err2, NO_ERROR);
+    assert_int_equal(err3, NO_ERROR);
+
+    assert_true(value1 == -162.5);
+    assert_true(value2 == -162.5);
+    assert_true(value3 == -162.5);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_repeated_overflow_calls(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(64u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        push_back_double_array(arr, DBL_MAX);
+    }
+
+    double value1 = 123.0;
+    double value2 = -456.0;
+
+    const error_code_t err1 = sum_double_tensor(arr, &value1);
+    const error_code_t err2 = sum_double_tensor(arr, &value2);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_int_equal(err2, NUMERIC_OVERFLOW);
+
+    assert_true(value1 == 123.0);
+    assert_true(value2 == -456.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_overwrites_output(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_double_array(arr, 10.0);
+    push_back_double_array(arr, 20.0);
+
+    double value = (double)NAN;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 30.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_unused_capacity(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(128u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        const double element =
+            (i < 33u) ? 1.5 : DBL_MAX;
+
+        push_back_double_array(arr, element);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    arr->base->len = 33u;
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    arr->base->len = original_len;
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(value == 49.5);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_success_after_overflow(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(64u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        push_back_double_array(arr, DBL_MAX);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err1 = sum_double_tensor(arr, &value);
+
+    const bool output_preserved =
+        value == SUM_DOUBLE_TEST_SENTINEL;
+
+    double* data = (double*)arr->base->data;
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = 1.0;
+    }
+
+    const error_code_t err2 = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err1, NUMERIC_OVERFLOW);
+    assert_true(output_preserved);
+
+    assert_int_equal(err2, NO_ERROR);
+    assert_true(value == 64.0);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_success_after_nan(void** state) {
+    (void)state;
+
+    double_tensor_t* arr = _make_double_array(64u, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        push_back_double_array(arr, (double)NAN);
+    }
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err1 = sum_double_tensor(arr, &value);
+
+    const bool nan_result = isnan(value);
+
+    double* data = (double*)arr->base->data;
+
+    for (size_t i = 0u; i < 64u; ++i) {
+        data[i] = 2.0;
+    }
+
+    const error_code_t err2 = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err1, NO_ERROR);
+    assert_true(nan_result);
+
+    assert_int_equal(err2, NO_ERROR);
+    assert_true(value == 128.0);
+}
+// -------------------------------------------------------------------------------- 
+
+static void _check_sum_double_reference(
+    size_t len,
+    uint64_t seed
+) {
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    int64_t reference = INT64_C(0);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const uint64_t random =
+            _sum_double_test_random(&seed);
+
+        /*
+         * Generate signed integer coefficients
+         * in the range [-2^31, 2^31 - 1].
+         */
+        const int64_t element =
+            (int64_t)(random & UINT64_C(0xFFFFFFFF)) -
+            INT64_C(2147483648);
+
+        /*
+         * Multiplication by 1/8 produces an
+         * exactly representable binary fraction.
+         */
+        const double input = (double)element * 0.125;
+
+        push_back_double_array(arr, input);
+
+        reference += element;
+    }
+
+    const double expected = (double)reference * 0.125;
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+    assert_true(value == expected);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_reference_small(void** state) {
+    (void)state;
+
+    for (size_t len = 1u; len <= 65u; ++len) {
+        _check_sum_double_reference(
+            len,
+            UINT64_C(0x123456789ABCDEF0)
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_reference_large(void** state) {
+    (void)state;
+
+    _check_sum_double_reference(
+        100003u,
+        UINT64_C(0xABCDEF1234567890)
+    );
+}
+// ================================================================================
+
+static void test_sum_double_tensor_reference_random(void** state) {
+    (void)state;
+
+    for (uint64_t seed = 1u; seed <= 32u; ++seed) {
+        _check_sum_double_reference(
+            4097u,
+            seed
+        );
+    }
+}
+// ================================================================================
+
+static void test_sum_double_tensor_reference_vector_boundaries(void** state) {
+    (void)state;
+
+    for (size_t lanes = 2u; lanes <= 32u; lanes += 2u) {
+        _check_sum_double_reference(
+            lanes - 1u,
+            UINT64_C(0x123456789ABCDEF0)
+        );
+
+        _check_sum_double_reference(
+            lanes,
+            UINT64_C(0x87654321FEDCBA98)
+        );
+
+        _check_sum_double_reference(
+            lanes + 1u,
+            UINT64_C(0xABCDEF1234567890)
+        );
+
+        _check_sum_double_reference(
+            (lanes * 16u) - 1u,
+            UINT64_C(0xDEADBEEF12345678)
+        );
+
+        _check_sum_double_reference(
+            lanes * 16u,
+            UINT64_C(0xCAFEBABE87654321)
+        );
+
+        _check_sum_double_reference(
+            (lanes * 16u) + 1u,
+            UINT64_C(0x13579BDF2468ACE0)
+        );
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_sum_double_tensor_reference_large_magnitude(void** state) {
+    (void)state;
+
+    const size_t len = 4097u;
+
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    uint64_t seed = UINT64_C(0x123456789ABCDEF0);
+
+    int64_t reference = INT64_C(0);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const uint64_t random =
+            _sum_double_test_random(&seed);
+
+        const int64_t element =
+            (int64_t)(random & UINT64_C(0xFFFF)) -
+            INT64_C(32768);
+
+        const double input =
+            (double)element * 0x1.0p500;
+
+        push_back_double_array(arr, input);
+
+        reference += element;
+    }
+
+    const double expected =
+        (double)reference * 0x1.0p500;
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+    assert_true(value == expected);
+}
+// ================================================================================
+
+static void test_sum_double_tensor_reference_small_magnitude(void** state) {
+    (void)state;
+
+    const size_t len = 4097u;
+
+    double_tensor_t* arr = _make_double_array(len, false);
+    assert_non_null(arr);
+
+    uint64_t seed = UINT64_C(0xABCDEF1234567890);
+
+    int64_t reference = INT64_C(0);
+
+    for (size_t i = 0u; i < len; ++i) {
+        const uint64_t random =
+            _sum_double_test_random(&seed);
+
+        const int64_t element =
+            (int64_t)(random & UINT64_C(0xFFFF)) -
+            INT64_C(32768);
+
+        const double input =
+            (double)element * 0x1.0p-500;
+
+        push_back_double_array(arr, input);
+
+        reference += element;
+    }
+
+    const double expected =
+        (double)reference * 0x1.0p-500;
+
+    double value = SUM_DOUBLE_TEST_SENTINEL;
+
+    const error_code_t err = sum_double_tensor(arr, &value);
+
+    return_double_tensor(arr);
+
+    assert_int_equal(err, NO_ERROR);
+    assert_true(isfinite(value));
+    assert_true(value == expected);
+}
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -49931,6 +52211,163 @@ const struct CMUnitTest test_double_tensor[] = {
     cmocka_unit_test(test_max_double_tensor_precision_preservation),
     cmocka_unit_test(test_max_double_tensor_extended_range),
 
+    /* Floating-point environment */
+    cmocka_unit_test(test_sum_double_tensor_fp_environment),
+
+    /* Input validation */
+    cmocka_unit_test(test_sum_double_tensor_null_tensor),
+    cmocka_unit_test(test_sum_double_tensor_null_value),
+    cmocka_unit_test(test_sum_double_tensor_null_base),
+    cmocka_unit_test(test_sum_double_tensor_null_data),
+    cmocka_unit_test(test_sum_double_tensor_empty),
+
+    /* Basic arithmetic */
+    cmocka_unit_test(test_sum_double_tensor_single_positive),
+    cmocka_unit_test(test_sum_double_tensor_single_negative),
+    cmocka_unit_test(test_sum_double_tensor_single_zero),
+    cmocka_unit_test(test_sum_double_tensor_single_negative_zero),
+    cmocka_unit_test(test_sum_double_tensor_all_zeros),
+    cmocka_unit_test(test_sum_double_tensor_all_positive),
+    cmocka_unit_test(test_sum_double_tensor_all_negative),
+    cmocka_unit_test(test_sum_double_tensor_ascending),
+    cmocka_unit_test(test_sum_double_tensor_descending),
+    cmocka_unit_test(test_sum_double_tensor_mixed_positive),
+    cmocka_unit_test(test_sum_double_tensor_mixed_negative),
+    cmocka_unit_test(test_sum_double_tensor_exact_cancellation),
+    cmocka_unit_test(test_sum_double_tensor_fractional_values),
+    cmocka_unit_test(test_sum_double_tensor_decimal_values),
+
+    /* Numerical boundaries */
+    cmocka_unit_test(test_sum_double_tensor_single_max),
+    cmocka_unit_test(test_sum_double_tensor_single_negative_max),
+    cmocka_unit_test(test_sum_double_tensor_single_min),
+    cmocka_unit_test(test_sum_double_tensor_single_negative_min),
+    cmocka_unit_test(test_sum_double_tensor_max_with_zeros),
+    cmocka_unit_test(test_sum_double_tensor_negative_max_with_zeros),
+    cmocka_unit_test(test_sum_double_tensor_exact_max),
+    cmocka_unit_test(test_sum_double_tensor_exact_negative_max),
+    cmocka_unit_test(test_sum_double_tensor_exact_max_simd),
+    cmocka_unit_test(test_sum_double_tensor_exact_negative_max_simd),
+    cmocka_unit_test(test_sum_double_tensor_max_cancellation),
+    cmocka_unit_test(test_sum_double_tensor_min_values),
+    cmocka_unit_test(test_sum_double_tensor_epsilon),
+    cmocka_unit_test(test_sum_double_tensor_rounds_to_max),
+    cmocka_unit_test(test_sum_double_tensor_rounds_to_negative_max),
+
+    /* Native precision */
+    cmocka_unit_test(test_sum_double_tensor_native_precision),
+    cmocka_unit_test(test_sum_double_tensor_native_precision_negative),
+    cmocka_unit_test(test_sum_double_tensor_native_precision_rounding),
+    cmocka_unit_test(test_sum_double_tensor_native_precision_simd),
+    cmocka_unit_test(test_sum_double_tensor_preserves_double_precision),
+    cmocka_unit_test(test_sum_double_tensor_preserves_double_range),
+
+    /* SIMD vector boundaries */
+    cmocka_unit_test(test_sum_double_tensor_vector_boundaries),
+    cmocka_unit_test(test_sum_double_tensor_multiple_vectors),
+    cmocka_unit_test(test_sum_double_tensor_multiple_vectors_with_tail),
+    cmocka_unit_test(test_sum_double_tensor_large_array),
+    cmocka_unit_test(test_sum_double_tensor_large_fractional_array),
+
+    /* Basic overflow */
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow),
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_near_max),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_near_max),
+    cmocka_unit_test(test_sum_double_tensor_all_positive_max),
+    cmocka_unit_test(test_sum_double_tensor_all_negative_max),
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_last_element),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_last_element),
+
+    /* SIMD lane overflow */
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_same_lane),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_same_lane),
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_each_lane),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_each_lane),
+    cmocka_unit_test(test_sum_double_tensor_overflow_after_many_vectors),
+
+    /* Horizontal reduction */
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_horizontal),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_horizontal),
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_horizontal_multiple),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_horizontal_multiple),
+    cmocka_unit_test(test_sum_double_tensor_exact_max_horizontal),
+    cmocka_unit_test(test_sum_double_tensor_exact_negative_max_horizontal),
+
+    /* Scalar remainder */
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_tail),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_tail),
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_tail_all_widths),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_tail_all_widths),
+    cmocka_unit_test(test_sum_double_tensor_exact_max_tail),
+    cmocka_unit_test(test_sum_double_tensor_exact_negative_max_tail),
+
+    /* Intermediate overflow and cancellation */
+    cmocka_unit_test(test_sum_double_tensor_positive_overflow_before_cancellation),
+    cmocka_unit_test(test_sum_double_tensor_negative_overflow_before_cancellation),
+    cmocka_unit_test(test_sum_double_tensor_positive_safe_cancellation),
+    cmocka_unit_test(test_sum_double_tensor_negative_safe_cancellation),
+
+    /* Infinity propagation */
+    cmocka_unit_test(test_sum_double_tensor_single_positive_infinity),
+    cmocka_unit_test(test_sum_double_tensor_single_negative_infinity),
+    cmocka_unit_test(test_sum_double_tensor_positive_infinity_with_finite),
+    cmocka_unit_test(test_sum_double_tensor_negative_infinity_with_finite),
+    cmocka_unit_test(test_sum_double_tensor_all_positive_infinity),
+    cmocka_unit_test(test_sum_double_tensor_all_negative_infinity),
+    cmocka_unit_test(test_sum_double_tensor_positive_infinity_simd),
+    cmocka_unit_test(test_sum_double_tensor_negative_infinity_simd),
+    cmocka_unit_test(test_sum_double_tensor_positive_infinity_tail),
+    cmocka_unit_test(test_sum_double_tensor_negative_infinity_tail),
+    cmocka_unit_test(test_sum_double_tensor_opposite_infinities),
+    cmocka_unit_test(test_sum_double_tensor_opposite_infinities_simd),
+    cmocka_unit_test(test_sum_double_tensor_opposite_infinities_horizontal),
+    cmocka_unit_test(test_sum_double_tensor_opposite_infinities_tail),
+
+    /* NaN propagation */
+    cmocka_unit_test(test_sum_double_tensor_single_nan),
+    cmocka_unit_test(test_sum_double_tensor_nan_at_front),
+    cmocka_unit_test(test_sum_double_tensor_nan_at_end),
+    cmocka_unit_test(test_sum_double_tensor_all_nan),
+    cmocka_unit_test(test_sum_double_tensor_nan_simd),
+    cmocka_unit_test(test_sum_double_tensor_nan_tail),
+    cmocka_unit_test(test_sum_double_tensor_nan_with_infinity),
+    cmocka_unit_test(test_sum_double_tensor_nan_with_max),
+
+    /* Overflow precedence */
+    cmocka_unit_test(test_sum_double_tensor_overflow_before_nan),
+    cmocka_unit_test(test_sum_double_tensor_overflow_before_infinity),
+    cmocka_unit_test(test_sum_double_tensor_nan_before_large_values),
+    cmocka_unit_test(test_sum_double_tensor_infinity_before_large_values),
+    cmocka_unit_test(test_sum_double_tensor_negative_infinity_before_large_values),
+    cmocka_unit_test(test_sum_double_tensor_simd_overflow_with_nan),
+    cmocka_unit_test(test_sum_double_tensor_simd_overflow_with_infinity),
+
+    /* Subnormal values */
+    cmocka_unit_test(test_sum_double_tensor_single_subnormal),
+    cmocka_unit_test(test_sum_double_tensor_negative_subnormal),
+    cmocka_unit_test(test_sum_double_tensor_subnormal_cancellation),
+    cmocka_unit_test(test_sum_double_tensor_subnormal_simd),
+    cmocka_unit_test(test_sum_double_tensor_subnormal_result),
+    cmocka_unit_test(test_sum_double_tensor_smallest_normal_from_subnormals),
+
+    /* Data integrity */
+    cmocka_unit_test(test_sum_double_tensor_preserves_input),
+    cmocka_unit_test(test_sum_double_tensor_preserves_input_on_overflow),
+    cmocka_unit_test(test_sum_double_tensor_repeated_calls),
+    cmocka_unit_test(test_sum_double_tensor_repeated_overflow_calls),
+    cmocka_unit_test(test_sum_double_tensor_overwrites_output),
+    cmocka_unit_test(test_sum_double_tensor_unused_capacity),
+    cmocka_unit_test(test_sum_double_tensor_success_after_overflow),
+    cmocka_unit_test(test_sum_double_tensor_success_after_nan),
+
+    /* Independent reference comparisons */
+    cmocka_unit_test(test_sum_double_tensor_reference_small),
+    cmocka_unit_test(test_sum_double_tensor_reference_large),
+    cmocka_unit_test(test_sum_double_tensor_reference_random),
+    cmocka_unit_test(test_sum_double_tensor_reference_vector_boundaries),
+    cmocka_unit_test(test_sum_double_tensor_reference_large_magnitude),
+    cmocka_unit_test(test_sum_double_tensor_reference_small_magnitude),
 };
 
 const size_t test_double_tensor_count = sizeof(test_double_tensor) /

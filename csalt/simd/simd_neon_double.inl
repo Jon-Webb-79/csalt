@@ -210,6 +210,195 @@ static inline error_code_t simd_max_double(const double* data,
     *out = max_val;
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _sum_double_checked_add(
+    double* sum,
+    double value
+) {
+    const double result = *sum + value;
+
+    /*
+     * An infinite result produced by two finite
+     * operands indicates numerical overflow.
+     */
+    if (isfinite(*sum) &&
+        isfinite(value) &&
+        isinf(result)) {
+
+        return false;
+    }
+
+    *sum = result;
+
+    return true;
+}
+// ================================================================================
+
+static inline error_code_t _sum_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_sum_double_checked_add(&sum, data[i])) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+// ================================================================================
+
+static inline bool _sum_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        if (!_sum_double_checked_add(sum, partial[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+// ================================================================================
+
+static inline bool _sum_double_overflow_neon(
+    float64x2_t a,
+    float64x2_t b,
+    float64x2_t result
+) {
+    const float64x2_t max_finite = vdupq_n_f64(
+        DBL_MAX
+    );
+
+    const float64x2_t infinity = vdupq_n_f64(
+        INFINITY
+    );
+
+    /*
+     * Remove the sign bits.
+     */
+    const float64x2_t abs_a = vabsq_f64(a);
+    const float64x2_t abs_b = vabsq_f64(b);
+
+    const float64x2_t abs_result = vabsq_f64(
+        result
+    );
+
+    /*
+     * Identify finite operands.
+     */
+    const uint64x2_t finite_a = vcleq_f64(
+        abs_a,
+        max_finite
+    );
+
+    const uint64x2_t finite_b = vcleq_f64(
+        abs_b,
+        max_finite
+    );
+
+    /*
+     * Identify infinite results.
+     */
+    const uint64x2_t infinite_result = vceqq_f64(
+        abs_result,
+        infinity
+    );
+
+    /*
+     * Combine the comparison masks.
+     */
+    const uint64x2_t overflow = vandq_u64(
+        vandq_u64(finite_a, finite_b),
+        infinite_result
+    );
+
+    /*
+     * Check both accumulator lanes.
+     */
+    return (vgetq_lane_u64(overflow, 0) |
+            vgetq_lane_u64(overflow, 1)) != UINT64_C(0);
+}
+
+#endif
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_double(
+    const double* data,
+    size_t len,
+    double* value
+) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+    const size_t lanes = 2u;
+
+    float64x2_t acc = vdupq_n_f64(0.0);
+
+    size_t i = 0u;
+
+    for (; len - i >= lanes; i += lanes) {
+        const float64x2_t v = vld1q_f64(data + i);
+
+        const float64x2_t next = vaddq_f64(acc, v);
+
+        if (_sum_double_overflow_neon(acc, v, next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        acc = next;
+    }
+
+    /*
+     * Store accumulator lanes for checked
+     * horizontal reduction.
+     */
+    double partial[2];
+
+    vst1q_f64(partial, acc);
+
+    double sum = 0.0;
+
+    if (!_sum_double_reduce(partial, lanes, &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _sum_double_tail(
+        data,
+        i,
+        len,
+        sum,
+        value
+    );
+
+#else
+
+    /*
+     * ARM32 NEON does not provide native
+     * double-precision SIMD arithmetic.
+     *
+     * Use the portable scalar implementation.
+     */
+    return _sum_double_tail(
+        data,
+        0u,
+        len,
+        0.0,
+        value
+    );
+
+#endif
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_NEON_DOUBLE_INL */
