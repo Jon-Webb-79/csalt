@@ -1,4 +1,4 @@
-1. avg (double, ldouble)
+1. avg (ldouble)
 2. cumulative_sum
 3. stdev
 
