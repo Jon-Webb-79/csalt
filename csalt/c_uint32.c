@@ -334,6 +334,65 @@ error_code_t sum_uint32_tensor(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+uint32_tensor_expect_t cum_sum_uint32_array(
+    const uint32_tensor_t* t,
+    allocator_vtable_t alloc_v)
+{
+    if (t == NULL || t->base == NULL) {
+        return (uint32_tensor_expect_t){
+            .has_value = false,
+            .u.error = NULL_POINTER
+        };
+    }
+
+    if (t->base->data == NULL || t->base->len == 0u) {
+        return (uint32_tensor_expect_t){
+            .has_value = false,
+            .u.error = EMPTY
+        };
+    }
+
+    const size_t len = t->base->len;
+    const uint32_t* src = (const uint32_t*)t->base->data;
+
+    /* Allocate the destination array. */
+    uint32_tensor_expect_t result =
+        init_uint32_array(len, false, alloc_v);
+
+    if (!result.has_value) {
+        return result;
+    }
+
+    uint32_tensor_t* out = result.u.value;
+    uint32_t* dst = (uint32_t*)out->base->data;
+
+    uint32_t sum = 0u;
+
+    /* Compute the cumulative sum. */
+    for (size_t i = 0u; i < len; ++i) {
+
+        /* Detect arithmetic overflow before addition. */
+        if (src[i] > UINT32_MAX - sum) {
+            return_uint32_tensor(out);
+
+            return (uint32_tensor_expect_t){
+                .has_value = false,
+                .u.error = NUMERIC_OVERFLOW
+            };
+        }
+
+        sum += src[i];
+        dst[i] = sum;
+    }
+
+    /* Update the destination array metadata. */
+    out->base->len = len;
+    out->base->shape[0] = len;
+
+    return result;
+}
 // ================================================================================
 // ================================================================================
 // eof

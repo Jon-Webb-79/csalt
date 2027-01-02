@@ -1341,6 +1341,169 @@ error_code_t max_int32_tensor(const int32_tensor_t* t, int32_t* value);
  */
 error_code_t sum_int32_tensor(const int32_tensor_t* t,
                               int32_t* value);
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Compute the cumulative sum of a signed 32-bit tensor.
+ *
+ * Computes the inclusive cumulative sum (prefix sum) of all elements
+ * in the specified tensor and stores the results in a newly allocated
+ * one-dimensional array of type int32_tensor_t.
+ *
+ * The input tensor may have any dimensionality and may be configured
+ * in either TENSOR_STRUCT or ARRAY_STRUCT mode. Elements are traversed
+ * in contiguous row-major memory order, independent of the shape or
+ * dimensionality of the input tensor.
+ *
+ * Each element in the resulting array is computed as:
+ *
+ * @f[
+ *     y_i = \sum_{j=0}^{i} x_j
+ * @f]
+ *
+ * where @f$x_j@f$ represents an element of the input tensor and
+ * @f$y_i@f$ represents an element of the resulting array.
+ *
+ * The resulting array is allocated using the allocator supplied by
+ * the caller. Its capacity and populated length are equal to the
+ * populated length of the input tensor. Automatic capacity growth
+ * is disabled.
+ *
+ * Arithmetic overflow is checked in both the positive and negative
+ * directions before each addition to prevent undefined behavior
+ * associated with signed integer overflow.
+ *
+ * If any intermediate cumulative sum exceeds INT32_MAX or falls
+ * below INT32_MIN, the destination array is returned to its allocator
+ * and NUMERIC_OVERFLOW is returned.
+ *
+ * Every intermediate cumulative sum must be representable as an
+ * int32_t, even if subsequent elements would bring the cumulative
+ * sum back within the representable range.
+ *
+ * @param[in] t Pointer to the constant signed 32-bit tensor whose
+ *              cumulative sum is to be computed.
+ * @param[in] alloc_v Allocator vtable used to allocate the resulting
+ *                    array and its associated memory.
+ *
+ * @return int32_tensor_expect_t Structure containing either the
+ *         resulting cumulative sum array or an error code.
+ *
+ *         On success:
+ *         - has_value is true.
+ *         - u.value points to the newly allocated array.
+ *
+ *         On failure:
+ *         - has_value is false.
+ *         - u.error contains the corresponding error_code_t value.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The input tensor pointer (t) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The input tensor length (t->base->len) is zero.
+ *
+ * - NUMERIC_OVERFLOW:
+ *   - An intermediate cumulative sum exceeds INT32_MAX.
+ *   - An intermediate cumulative sum falls below INT32_MIN.
+ *
+ * - Allocation errors:
+ *   - Any error returned by init_int32_array() is propagated
+ *     directly to the caller.
+ *
+ * @pre Any non-NULL input tensor must be a valid, initialized
+ *      int32_tensor_t.
+ * @pre The supplied allocator vtable must be valid.
+ *
+ * @post On success, the resulting tensor has the following properties:
+ *       - mode == ARRAY_STRUCT
+ *       - ndim == 1
+ *       - len == t->base->len
+ *       - alloc == t->base->len
+ *       - data_size == sizeof(int32_t)
+ *       - growth == false
+ *       - shape[0] == t->base->len
+ *       - strides[0] == sizeof(int32_t)
+ *
+ * @note The input tensor is not modified by this operation.
+ * @note The resulting array is independent of the input tensor.
+ * @note The allocator used for the resulting array may differ from
+ *       the allocator associated with the input tensor.
+ * @note A cumulative sum equal to INT32_MAX or INT32_MIN is valid
+ *       and does not constitute an overflow.
+ * @note Positive, negative, and zero-valued elements are supported.
+ * @note The resulting cumulative sum is not necessarily monotonic
+ *       because negative input elements may decrease its value.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       produces an array containing only zero-valued elements.
+ * @note Only populated elements of the input tensor are processed.
+ *       Unused allocated capacity is ignored.
+ * @note Arithmetic overflow is detected using an int32_t accumulator
+ *       without requiring a wider integer data type.
+ * @note This function uses a scalar implementation and does not
+ *       require architecture-specific SIMD instructions.
+ * @note No partially populated array is returned on failure.
+ *
+ * @warning The caller is responsible for releasing the resulting
+ *          array using return_int32_tensor().
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of populated elements in the input
+ * tensor. Each element is visited exactly once on successful
+ * completion.
+ *
+ * @par Space Complexity
+ * O(n) for the newly allocated output array and O(1) for auxiliary
+ * working storage.
+ *
+ * @par Example
+ * @code{.c}
+ * #include "c_int32.h"
+ *
+ * int32_tensor_expect_t input =
+ *     init_int32_array(5u, false, heap_allocator());
+ *
+ * if (input.has_value) {
+ *     int32_tensor_t* t = input.u.value;
+ *
+ *     push_back_int32_array(t, 10);
+ *     push_back_int32_array(t, -5);
+ *     push_back_int32_array(t, 20);
+ *     push_back_int32_array(t, -30);
+ *     push_back_int32_array(t, 15);
+ *
+ *     int32_tensor_expect_t result =
+ *         cum_sum_int32_array(t, heap_allocator());
+ *
+ *     if (result.has_value) {
+ *         int32_tensor_t* cumulative = result.u.value;
+ *
+ *         // cumulative contains: {10, 5, 25, -5, 10}
+ *
+ *         return_int32_tensor(cumulative);
+ *     } else {
+ *         // Handle result.u.error.
+ *     }
+ *
+ *     return_int32_tensor(t);
+ * }
+ * @endcode
+ *
+ * @see init_int32_array()
+ * @see return_int32_tensor()
+ * @see sum_int32_tensor()
+ * @see cum_sum_uint32_array()
+ */
+int32_tensor_expect_t cum_sum_int32_array(
+    const int32_tensor_t* t,
+    allocator_vtable_t alloc_v);
+// --------------------------------------------------------------------------------
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus
