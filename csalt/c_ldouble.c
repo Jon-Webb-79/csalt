@@ -433,6 +433,121 @@ error_code_t avg_ldouble_tensor(
 }
 // -------------------------------------------------------------------------------- 
 
+error_code_t stdev_ldouble_tensor(
+    const ldouble_tensor_t* t,
+    stdev_type_t type,
+    long double* value
+) {
+    if (t == NULL || value == NULL) {
+        return NULL_POINTER;
+    }
+
+    if (t->base == NULL) {
+        return NULL_POINTER;
+    }
+
+    if (t->base->data == NULL || t->base->len == 0u) {
+        return EMPTY;
+    }
+
+    if (type != STDEV_POPULATION && type != STDEV_SAMPLE) {
+        return INVALID_ARG;
+    }
+
+    const size_t len = t->base->len;
+
+    if (type == STDEV_SAMPLE && len < 2u) {
+        return INVALID_ARG;
+    }
+
+    /*
+     * First traversal: calculate the arithmetic mean.
+     */
+
+    long double mean = 0.0L;
+
+    const error_code_t avg_error =
+        avg_ldouble_tensor(t, &mean);
+
+    if (avg_error != NO_ERROR) {
+        return avg_error;
+    }
+
+    /*
+     * Second traversal: calculate the sum of squared
+     * deviations from the arithmetic mean.
+     */
+
+    const long double* data =
+        (const long double*)t->base->data;
+
+    long double sum_squared = 0.0L;
+
+    for (size_t i = 0u; i < len; ++i) {
+        const long double element = data[i];
+
+        /*
+         * Calculate the deviation and check for
+         * subtraction overflow.
+         */
+
+        const long double deviation = element - mean;
+
+        if (isfinite(element) &&
+            isfinite(mean) &&
+            isinf(deviation)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        /*
+         * Square the deviation and check for
+         * multiplication overflow.
+         */
+
+        const long double squared = deviation * deviation;
+
+        if (isfinite(deviation) && isinf(squared)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        /*
+         * Accumulate the squared deviation and check
+         * for addition overflow.
+         */
+
+        const long double next = sum_squared + squared;
+
+        if (isfinite(sum_squared) &&
+            isfinite(squared) &&
+            isinf(next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        sum_squared = next;
+    }
+
+    /*
+     * Normalize the sum of squared deviations using
+     * the population or sample divisor.
+     */
+
+    const size_t divisor = (type == STDEV_SAMPLE)
+        ? (len - 1u)
+        : len;
+
+    const long double variance =
+        sum_squared / (long double)divisor;
+
+    /*
+     * Calculate the standard deviation using native
+     * long double arithmetic.
+     */
+
+    *value = sqrtl(variance);
+
+    return NO_ERROR;
+}
+// ================================================================================
 // ================================================================================
 // ================================================================================
 // eof

@@ -1,13 +1,1 @@
-1. stdev (ldouble)
-2. cumulative_sum
-
-avx2
-avx512
-avx
-neon
-scalar
-sse2
-sse3
-sse41
-sve
-sve2
+1. cumulative_sum

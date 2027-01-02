@@ -1836,6 +1836,515 @@ typedef enum {
 } stdev_type_t;
 
 #endif /* CSALT_STDEV_TYPE_DEFINED */
+
+/**
+ * @brief Calculates the population or sample standard deviation of
+ *        a long double tensor.
+ *
+ * @details
+ * Computes the standard deviation of the elements within the logical
+ * length of a long double tensor using a two-pass algorithm. The first
+ * pass calculates the arithmetic mean using avg_ldouble_tensor().
+ * The second pass calculates the sum of the squared deviations from
+ * the arithmetic mean using native long double scalar arithmetic.
+ *
+ * The arithmetic mean is calculated as:
+ *
+ * @f[
+ *     \mu = \frac{1}{N}\sum_{i=0}^{N-1}x_i
+ * @f]
+ *
+ * The population standard deviation is calculated as:
+ *
+ * @f[
+ *     \sigma =
+ *     \sqrt{\frac{1}{N}\sum_{i=0}^{N-1}(x_i-\mu)^2}
+ * @f]
+ *
+ * The sample standard deviation is calculated as:
+ *
+ * @f[
+ *     s =
+ *     \sqrt{\frac{1}{N-1}\sum_{i=0}^{N-1}(x_i-\mu)^2}
+ * @f]
+ *
+ * Where:
+ * - @f$N@f$ is the logical number of elements in the tensor.
+ * - @f$x_i@f$ is the value of the element at index i.
+ * - @f$\mu@f$ is the arithmetic mean of the tensor.
+ * - @f$\sigma@f$ is the population standard deviation.
+ * - @f$s@f$ is the sample standard deviation.
+ *
+ * The sample variance uses Bessel's correction by normalizing
+ * the sum of squared deviations by N - 1 rather than N.
+ * Although this correction provides an unbiased estimator of
+ * population variance under the usual sampling assumptions,
+ * the resulting sample standard deviation is not necessarily
+ * an unbiased estimator of population standard deviation.
+ *
+ * @param[in] t
+ *     Pointer to the constant long double tensor containing the
+ *     elements for which the standard deviation is to be calculated.
+ *
+ * @param[in] type
+ *     Specifies the type of standard deviation to calculate.
+ *     Supported values are:
+ *     - STDEV_POPULATION: Population standard deviation.
+ *     - STDEV_SAMPLE: Sample standard deviation.
+ *
+ * @param[out] value
+ *     Pointer to a long double variable in which the calculated
+ *     standard deviation will be stored. The value referenced by
+ *     this pointer remains unchanged if an error is returned.
+ *
+ * @return
+ *     An error_code_t indicating the result of the operation.
+ *
+ * @retval NO_ERROR
+ *     The standard deviation was successfully calculated and stored
+ *     in the variable referenced by value.
+ *
+ * @retval NULL_POINTER
+ *     The tensor pointer, underlying tensor base pointer, or output
+ *     pointer is NULL.
+ *
+ * @retval EMPTY
+ *     The tensor contains no elements or its underlying data pointer
+ *     is NULL.
+ *
+ * @retval INVALID_ARG
+ *     The specified standard deviation type is invalid, or sample
+ *     standard deviation was requested for a nonempty tensor
+ *     containing fewer than two elements.
+ *
+ * @retval NUMERIC_OVERFLOW
+ *     An intermediate floating-point arithmetic operation involving
+ *     finite operands produced an infinite result during calculation
+ *     of the arithmetic mean or sum of squared deviations.
+ *
+ * @par Numerical Precision
+ * All arithmetic operations are performed using native long double
+ * floating-point arithmetic. Intermediate values are not intentionally
+ * reduced to double or float precision.
+ *
+ * The square root of the calculated variance is evaluated using
+ * sqrtl(), preserving the native long double result type.
+ *
+ * The two-pass algorithm reduces susceptibility to catastrophic
+ * cancellation relative to algorithms that calculate variance by
+ * subtracting the square of the arithmetic mean from the arithmetic
+ * mean of the squared elements.
+ *
+ * However, the calculation does not employ compensated summation
+ * or scaled sum-of-squares accumulation.
+ *
+ * The precision and representable range of long double are dependent
+ * on the compiler, target architecture, and application binary
+ * interface.
+ *
+ * Common long double representations include:
+ * - IEEE 754 binary64 with 53 bits of significand precision.
+ * - x87 80-bit extended precision with 64 bits of significand
+ *   precision.
+ * - IEEE 754 binary128 with 113 bits of significand precision.
+ *
+ * Other representations may also be supported by the target
+ * compiler and platform.
+ *
+ * The numerical characteristics of the native long double type
+ * can be determined using the constants defined in <float.h>,
+ * including:
+ * - FLT_RADIX: Radix of the floating-point representation.
+ * - LDBL_MANT_DIG: Number of radix digits in the significand.
+ * - LDBL_DIG: Guaranteed decimal precision.
+ * - LDBL_DECIMAL_DIG: Decimal digits required for round-trip
+ *   conversion.
+ * - LDBL_EPSILON: Difference between one and the next greater
+ *   representable long double value.
+ * - LDBL_MAX: Maximum finite representable value.
+ * - LDBL_MIN: Minimum positive normalized value.
+ * - LDBL_TRUE_MIN: Minimum positive representable value.
+ *
+ * Conversion of the tensor length, or tensor length minus one,
+ * to long double may introduce rounding if the divisor exceeds
+ * the range over which consecutive integers are exactly
+ * representable.
+ *
+ * For binary floating-point representations, this range extends
+ * through 2 raised to the power of LDBL_MANT_DIG.
+ *
+ * For sample standard deviation, subtraction of one from the
+ * tensor length is performed using integer arithmetic before
+ * conversion to long double to avoid unnecessary floating-point
+ * rounding.
+ *
+ * @par Extended Precision and Numerical Range
+ * On platforms where long double provides greater significand
+ * precision than double, this function may reduce rounding errors
+ * during calculation of the arithmetic mean, squared deviations,
+ * variance, and standard deviation.
+ *
+ * On platforms where long double provides a larger exponent range
+ * than double, this function may successfully calculate standard
+ * deviations for datasets that would otherwise encounter
+ * intermediate overflow or underflow using double arithmetic.
+ *
+ * For example, a tensor containing 1.0e200L and -1.0e200L has
+ * a mathematical population standard deviation of approximately
+ * 1.0e200L.
+ *
+ * The corresponding squared deviations are approximately 1.0e400,
+ * which exceed the representable range of IEEE 754 binary64 but
+ * remain representable using x87 extended precision or IEEE 754
+ * binary128 arithmetic.
+ *
+ * These numerical advantages are platform-dependent and are not
+ * guaranteed when long double has the same representation as
+ * double.
+ *
+ * @par Numerical Overflow
+ * Numerical overflow is detected during the following operations:
+ * - Summation of tensor elements during calculation of the mean.
+ * - Subtraction of the arithmetic mean from a tensor element.
+ * - Multiplication of a deviation by itself.
+ * - Accumulation of squared deviations.
+ *
+ * If an arithmetic operation involving finite operands produces
+ * an infinite result, NUMERIC_OVERFLOW is returned and the output
+ * variable remains unchanged.
+ *
+ * For valid finite intermediate results, division by the population
+ * or sample divisor cannot produce overflow because the divisor
+ * is greater than or equal to one.
+ *
+ * Similarly, taking the square root of a finite, nonnegative
+ * variance cannot produce numerical overflow.
+ *
+ * @warning
+ * The mathematical standard deviation may be representable as a
+ * long double even when an intermediate arithmetic operation
+ * exceeds the representable range of the native long double type.
+ *
+ * For example, a tensor containing two elements equal to LDBL_MAX
+ * has a mathematical standard deviation of zero. However, the
+ * intermediate summation exceeds the representable range of
+ * long double, causing the function to return NUMERIC_OVERFLOW
+ * under the specified floating-point environment.
+ *
+ * Similarly, sufficiently large deviations may produce overflow
+ * when squared, even when the mathematical standard deviation
+ * remains representable.
+ *
+ * @par Numerical Underflow
+ * Floating-point underflow does not independently constitute an
+ * error condition. Small deviations may produce subnormal or zero
+ * values when squared, depending on the floating-point environment.
+ *
+ * Underflow may also occur during normalization of the sum of
+ * squared deviations by the population or sample divisor.
+ *
+ * Consequently, the calculated standard deviation may underestimate
+ * the mathematical standard deviation for tensors containing very
+ * small deviations.
+ *
+ * For example, a tensor containing LDBL_MIN and -LDBL_MIN has
+ * a mathematical population standard deviation of LDBL_MIN.
+ * However, on common IEEE 754 binary floating-point representations,
+ * the squared deviations underflow to zero, causing the function
+ * to return a standard deviation of zero with NO_ERROR under
+ * round-to-nearest arithmetic.
+ *
+ * Platforms providing an extended long double exponent range may
+ * reduce susceptibility to underflow relative to float and double
+ * implementations, but do not eliminate the possibility of
+ * underflow.
+ *
+ * @par Floating-Point Special Values
+ * If no numerical overflow is detected during the calculation,
+ * floating-point special values are handled according to the
+ * applicable IEEE 754 arithmetic behavior.
+ *
+ * - A tensor containing NaN produces a NaN standard deviation.
+ * - A tensor containing positive infinity produces a NaN standard
+ *   deviation.
+ * - A tensor containing negative infinity produces a NaN standard
+ *   deviation.
+ * - A tensor containing both positive and negative infinity
+ *   produces a NaN standard deviation.
+ *
+ * Infinite input values do not independently constitute numerical
+ * overflow. However, deviations involving infinite arithmetic means
+ * result in invalid operations such as infinity minus infinity,
+ * which propagate NaN through the calculation.
+ *
+ * When a NaN result is produced without a detected numerical
+ * overflow, the function returns NO_ERROR.
+ *
+ * Floating-point special values do not bypass tensor validation
+ * or minimum tensor length requirements.
+ *
+ * @par Minimum Tensor Length
+ * Population standard deviation requires at least one element.
+ * A tensor containing a single finite element has a population
+ * standard deviation of zero.
+ *
+ * A tensor containing a single NaN or infinite element produces
+ * a NaN population standard deviation.
+ *
+ * Sample standard deviation requires at least two elements.
+ * Requesting sample standard deviation for a tensor containing
+ * only one element returns INVALID_ARG.
+ *
+ * An empty tensor returns EMPTY regardless of the requested
+ * standard deviation type.
+ *
+ * @par Constant Tensors
+ * A tensor containing identical finite elements has a mathematical
+ * standard deviation of zero.
+ *
+ * However, rounding errors introduced during calculation of the
+ * arithmetic mean may produce small nonzero deviations for some
+ * constant tensors.
+ *
+ * Additionally, intermediate summation overflow may occur when
+ * calculating the arithmetic mean of a constant tensor containing
+ * sufficiently large elements.
+ *
+ * @par Architecture Compatibility
+ * Unlike stdev_float_tensor() and stdev_double_tensor(), this
+ * function does not employ explicit architecture-specific SIMD
+ * instructions.
+ *
+ * The calculation is performed using sequential scalar arithmetic
+ * with the native long double representation provided by the
+ * compiler and target platform.
+ *
+ * This approach avoids assumptions regarding the size, alignment,
+ * significand precision, exponent range, or internal representation
+ * of the long double data type.
+ *
+ * The underlying arithmetic operations may be implemented using
+ * hardware floating-point instructions, software-emulated
+ * arithmetic, or a combination of both, depending on the target
+ * platform.
+ *
+ * Consequently, computational performance may differ substantially
+ * between platforms, particularly when long double arithmetic
+ * requires software emulation.
+ *
+ * The absence of explicit SIMD acceleration does not change the
+ * mathematical algorithm, public interface, or error-handling
+ * semantics relative to the float and double implementations.
+ *
+ * Bitwise-identical results across different long double
+ * representations, compilers, and architectures are not guaranteed.
+ *
+ * Fused multiply-add operations are intentionally avoided to
+ * preserve separately rounded multiplication and addition
+ * operations and permit intermediate overflow detection.
+ *
+ * @par Floating-Point Environment
+ * The numerical behavior described by this function assumes:
+ * - IEEE 754-compatible floating-point arithmetic.
+ * - Round-to-nearest, ties-to-even arithmetic.
+ * - Disabled floating-point exception traps.
+ * - Compiler optimizations that preserve NaN and infinity semantics.
+ * - Disabled floating-point multiplication and addition contraction.
+ * - No unintended reduction or excess intermediate precision.
+ *
+ * Floating-point environments that use alternative rounding modes,
+ * flush-to-zero behavior, reduced numerical precision, or incomplete
+ * emulation of the native long double representation may produce
+ * different results.
+ *
+ * In particular, rounding modes that produce a finite saturated
+ * result instead of infinity during numerical overflow may prevent
+ * the overflow detection mechanism from identifying the condition.
+ *
+ * Floating-point exception flags may be raised during execution.
+ * The function does not clear, preserve, or restore these flags.
+ *
+ * @par Memory and Computational Complexity
+ * - Time complexity: O(N).
+ * - Auxiliary space complexity: O(1).
+ * - No dynamic memory allocation.
+ * - No variable-length arrays.
+ * - No recursion.
+ * - No intermediate tensor allocation.
+ * - No temporary SIMD reduction arrays.
+ *
+ * The function performs two traversals of the tensor. The first
+ * traversal calculates the arithmetic mean and the second calculates
+ * the sum of squared deviations.
+ *
+ * The amount of auxiliary storage required by the algorithm is
+ * independent of the number of elements contained in the tensor.
+ *
+ * Only elements within the logical length of the tensor are
+ * processed. Unused allocated tensor capacity is not included
+ * in the calculation.
+ *
+ * @note
+ * The input tensor is not modified by the calculation. However,
+ * if the output pointer aliases an element within the input tensor,
+ * that element will be modified when the result is assigned.
+ *
+ * @note
+ * The output variable is assigned only after all validation and
+ * checked intermediate arithmetic operations have completed
+ * successfully.
+ *
+ * @par Example: Population Standard Deviation
+ * @code{.c}
+ * ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+ *
+ * if (arr != NULL) {
+ *     push_back_ldouble_array(arr, 10.0L);
+ *     push_back_ldouble_array(arr, 20.0L);
+ *     push_back_ldouble_array(arr, 30.0L);
+ *     push_back_ldouble_array(arr, 40.0L);
+ *
+ *     long double value = 0.0L;
+ *
+ *     error_code_t err = stdev_ldouble_tensor(
+ *         arr,
+ *         STDEV_POPULATION,
+ *         &value
+ *     );
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Population standard deviation: %.12Lf\n",
+ *                value);
+ *     }
+ *
+ *     return_ldouble_tensor(arr);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Population standard deviation: 11.180339887499
+ * @endcode
+ *
+ * @par Example: Sample Standard Deviation
+ * @code{.c}
+ * ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+ *
+ * if (arr != NULL) {
+ *     push_back_ldouble_array(arr, 10.0L);
+ *     push_back_ldouble_array(arr, 20.0L);
+ *     push_back_ldouble_array(arr, 30.0L);
+ *     push_back_ldouble_array(arr, 40.0L);
+ *
+ *     long double value = 0.0L;
+ *
+ *     error_code_t err = stdev_ldouble_tensor(
+ *         arr,
+ *         STDEV_SAMPLE,
+ *         &value
+ *     );
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Sample standard deviation: %.12Lf\n",
+ *                value);
+ *     }
+ *
+ *     return_ldouble_tensor(arr);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Sample standard deviation: 12.909944487358
+ * @endcode
+ *
+ * @par Example: Extended Numerical Range
+ * @code{.c}
+ * ldouble_tensor_t* arr = _make_ldouble_array(2u, false);
+ *
+ * if (arr != NULL) {
+ *     push_back_ldouble_array(arr, 1.0e200L);
+ *     push_back_ldouble_array(arr, -1.0e200L);
+ *
+ *     long double value = 0.0L;
+ *
+ *     error_code_t err = stdev_ldouble_tensor(
+ *         arr,
+ *         STDEV_POPULATION,
+ *         &value
+ *     );
+ *
+ *     if (err == NO_ERROR) {
+ *         printf("Population standard deviation: %.6Le\n",
+ *                value);
+ *     } else if (err == NUMERIC_OVERFLOW) {
+ *         printf("Intermediate numerical overflow detected.\n");
+ *     }
+ *
+ *     return_ldouble_tensor(arr);
+ * }
+ * @endcode
+ *
+ * Expected output on platforms supporting x87 extended precision
+ * or IEEE 754 binary128 arithmetic:
+ * @code{.unparsed}
+ * Population standard deviation: 1.000000e+200
+ * @endcode
+ *
+ * Expected output on platforms where long double uses IEEE 754
+ * binary64 arithmetic:
+ * @code{.unparsed}
+ * Intermediate numerical overflow detected.
+ * @endcode
+ *
+ * @par Example: Numerical Overflow
+ * @code{.c}
+ * ldouble_tensor_t* arr = _make_ldouble_array(2u, false);
+ *
+ * if (arr != NULL) {
+ *     push_back_ldouble_array(arr, LDBL_MAX);
+ *     push_back_ldouble_array(arr, LDBL_MAX);
+ *
+ *     long double value = -1.0L;
+ *
+ *     error_code_t err = stdev_ldouble_tensor(
+ *         arr,
+ *         STDEV_POPULATION,
+ *         &value
+ *     );
+ *
+ *     if (err == NUMERIC_OVERFLOW) {
+ *         printf("Numerical overflow detected.\n");
+ *         printf("Output remains unchanged: %.1Lf\n", value);
+ *     }
+ *
+ *     return_ldouble_tensor(arr);
+ * }
+ * @endcode
+ *
+ * Expected output:
+ * @code{.unparsed}
+ * Numerical overflow detected.
+ * Output remains unchanged: -1.0
+ * @endcode
+ *
+ * @see stdev_type_t
+ * @see sum_ldouble_tensor
+ * @see avg_ldouble_tensor
+ * @see min_ldouble_tensor
+ * @see max_ldouble_tensor
+ * @see stdev_float_tensor
+ * @see stdev_double_tensor
+ * @see push_back_ldouble_array
+ * @see return_ldouble_tensor
+ */
+error_code_t stdev_ldouble_tensor(
+    const ldouble_tensor_t* t,
+    stdev_type_t type,
+    long double* value
+);
+// ================================================================================
+// ================================================================================
 // ================================================================================ 
 // ================================================================================ 
 // ADD AND REMOVE DATA 

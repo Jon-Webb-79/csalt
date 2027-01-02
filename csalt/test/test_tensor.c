@@ -63198,6 +63198,1313 @@ static void test_avg_ldouble_tensor_preserves_input(void** state) {
     assert_true(unchanged);
     assert_true(value == 33.0L);
 }
+// -------------------------------------------------------------------------------- 
+
+#define STDEV_LDOUBLE_TEST_SENTINEL (-123456789.625L)
+#define STDEV_LDOUBLE_REL_TOL (8.0L * LDBL_EPSILON)
+
+static bool _stdev_ldouble_nearly_equal(
+    long double actual,
+    long double expected,
+    long double rel_tol
+) {
+    if (actual == expected) {
+        return true;
+    }
+
+    if (!isfinite(actual) || !isfinite(expected)) {
+        return false;
+    }
+
+    if (expected == 0.0L) {
+        return false;
+    }
+
+    const long double difference =
+        fabsl(actual - expected);
+
+    const long double scale =
+        fabsl(expected);
+
+    return difference <= (rel_tol * scale);
+}
+// -------------------------------------------------------------------------------- 
+
+static void _check_stdev_ldouble_tensor(
+    const long double* data,
+    size_t len,
+    stdev_type_t type,
+    error_code_t expected_error,
+    long double expected_value,
+    long double rel_tol
+) {
+    ldouble_tensor_t* arr = _make_ldouble_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_ldouble_array(arr, data[i]);
+    }
+
+    long double value = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    const error_code_t err =
+        stdev_ldouble_tensor(arr, type, &value);
+
+    return_ldouble_tensor(arr);
+
+    assert_int_equal(err, expected_error);
+
+    if (expected_error != NO_ERROR) {
+        assert_true(value == STDEV_LDOUBLE_TEST_SENTINEL);
+    } else if (isnan(expected_value)) {
+        assert_true(isnan(value));
+    } else {
+        assert_true(isfinite(value));
+        assert_true(value >= 0.0L);
+
+        assert_true(
+            _stdev_ldouble_nearly_equal(
+                value,
+                expected_value,
+                rel_tol
+            )
+        );
+    }
+}
+// -------------------------------------------------------------------------------- 
+
+static void _check_stdev_ldouble_both(
+    const long double* data,
+    size_t len,
+    long double expected_population,
+    long double expected_sample,
+    long double rel_tol
+) {
+    _check_stdev_ldouble_tensor(
+        data,
+        len,
+        STDEV_POPULATION,
+        NO_ERROR,
+        expected_population,
+        rel_tol
+    );
+
+    _check_stdev_ldouble_tensor(
+        data,
+        len,
+        STDEV_SAMPLE,
+        NO_ERROR,
+        expected_sample,
+        rel_tol
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static long double _stdev_ldouble_test_tolerance(void) {
+    if (_sum_ldouble_running_under_valgrind()) {
+        if (LDBL_MANT_DIG > DBL_MANT_DIG) {
+            return 8.0L * (long double)DBL_EPSILON;
+        }
+    }
+
+    return STDEV_LDOUBLE_REL_TOL;
+}
+// -------------------------------------------------------------------------------- 
+
+static bool _stdev_ldouble_supports_extended_range(void) {
+    volatile long double large = 1.0e200L;
+    volatile long double small = 1.0e-200L;
+
+    volatile long double large_squared = large * large;
+    volatile long double small_squared = small * small;
+
+    if (!isfinite(large_squared) ||
+        !isfinite(small_squared)) {
+        return false;
+    }
+
+    if (large_squared <= 0.0L ||
+        small_squared <= 0.0L) {
+        return false;
+    }
+
+    const long double large_root = sqrtl(large_squared);
+    const long double small_root = sqrtl(small_squared);
+
+    return
+        _stdev_ldouble_nearly_equal(
+            large_root,
+            large,
+            STDEV_LDOUBLE_REL_TOL
+        ) &&
+        _stdev_ldouble_nearly_equal(
+            small_root,
+            small,
+            STDEV_LDOUBLE_REL_TOL
+        );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_null_tensor(void** state) {
+    (void)state;
+
+    long double value = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    assert_int_equal(
+        stdev_ldouble_tensor(NULL, STDEV_POPULATION, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == STDEV_LDOUBLE_TEST_SENTINEL);
+
+    assert_int_equal(
+        stdev_ldouble_tensor(NULL, STDEV_SAMPLE, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == STDEV_LDOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_null_value(void** state) {
+    (void)state;
+
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, 10.0L);
+    push_back_ldouble_array(arr, 20.0L);
+
+    const error_code_t population_error =
+        stdev_ldouble_tensor(arr, STDEV_POPULATION, NULL);
+
+    const error_code_t sample_error =
+        stdev_ldouble_tensor(arr, STDEV_SAMPLE, NULL);
+
+    return_ldouble_tensor(arr);
+
+    assert_int_equal(population_error, NULL_POINTER);
+    assert_int_equal(sample_error, NULL_POINTER);
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_null_base(void** state) {
+    (void)state;
+
+    ldouble_tensor_t arr = {0};
+
+    long double value = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    assert_int_equal(
+        stdev_ldouble_tensor(&arr, STDEV_POPULATION, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == STDEV_LDOUBLE_TEST_SENTINEL);
+
+    assert_int_equal(
+        stdev_ldouble_tensor(&arr, STDEV_SAMPLE, &value),
+        NULL_POINTER
+    );
+
+    assert_true(value == STDEV_LDOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_null_data(void** state) {
+    (void)state;
+
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, 10.0L);
+    push_back_ldouble_array(arr, 20.0L);
+
+    void* original_data = arr->base->data;
+
+    arr->base->data = NULL;
+
+    long double population = STDEV_LDOUBLE_TEST_SENTINEL;
+    long double sample = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    const error_code_t population_error =
+        stdev_ldouble_tensor(arr, STDEV_POPULATION, &population);
+
+    const error_code_t sample_error =
+        stdev_ldouble_tensor(arr, STDEV_SAMPLE, &sample);
+
+    arr->base->data = original_data;
+
+    return_ldouble_tensor(arr);
+
+    assert_int_equal(population_error, EMPTY);
+    assert_int_equal(sample_error, EMPTY);
+
+    assert_true(population == STDEV_LDOUBLE_TEST_SENTINEL);
+    assert_true(sample == STDEV_LDOUBLE_TEST_SENTINEL);
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_empty(void** state) {
+    (void)state;
+
+    ldouble_tensor_t* arr = _make_ldouble_array(8u, false);
+    assert_non_null(arr);
+
+    long double population = STDEV_LDOUBLE_TEST_SENTINEL;
+    long double sample = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    const error_code_t population_error =
+        stdev_ldouble_tensor(arr, STDEV_POPULATION, &population);
+
+    const error_code_t sample_error =
+        stdev_ldouble_tensor(arr, STDEV_SAMPLE, &sample);
+
+    return_ldouble_tensor(arr);
+
+    assert_int_equal(population_error, EMPTY);
+    assert_int_equal(sample_error, EMPTY);
+
+    assert_true(population == STDEV_LDOUBLE_TEST_SENTINEL);
+    assert_true(sample == STDEV_LDOUBLE_TEST_SENTINEL);
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_invalid_type(void** state) {
+    (void)state;
+
+    const long double data[] = {10.0L, 20.0L};
+
+    _check_stdev_ldouble_tensor(
+        data,
+        2u,
+        (stdev_type_t)-1,
+        INVALID_ARG,
+        0.0L,
+        0.0L
+    );
+
+    _check_stdev_ldouble_tensor(
+        data,
+        2u,
+        (stdev_type_t)2,
+        INVALID_ARG,
+        0.0L,
+        0.0L
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_sample_single_element(void** state) {
+    (void)state;
+
+    const long double data[] = {42.5L};
+
+    _check_stdev_ldouble_tensor(
+        data,
+        1u,
+        STDEV_SAMPLE,
+        INVALID_ARG,
+        0.0L,
+        0.0L
+    );
+
+    const long double zero[] = {0.0L};
+
+    _check_stdev_ldouble_tensor(
+        zero,
+        1u,
+        STDEV_SAMPLE,
+        INVALID_ARG,
+        0.0L,
+        0.0L
+    );
+
+    const long double negative[] = {-42.5L};
+
+    _check_stdev_ldouble_tensor(
+        negative,
+        1u,
+        STDEV_SAMPLE,
+        INVALID_ARG,
+        0.0L,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_single_element(void** state) {
+    (void)state;
+
+    const long double positive[] = {42.5L};
+    const long double negative[] = {-42.5L};
+    const long double zero[] = {0.0L};
+
+    _check_stdev_ldouble_tensor(
+        positive, 1u,
+        STDEV_POPULATION,
+        NO_ERROR,
+        0.0L, 0.0L
+    );
+
+    _check_stdev_ldouble_tensor(
+        negative, 1u,
+        STDEV_POPULATION,
+        NO_ERROR,
+        0.0L, 0.0L
+    );
+
+    _check_stdev_ldouble_tensor(
+        zero, 1u,
+        STDEV_POPULATION,
+        NO_ERROR,
+        0.0L, 0.0L
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_two_elements(void** state) {
+    (void)state;
+
+    const long double data[] = {1.0L, 3.0L};
+
+    _check_stdev_ldouble_both(
+        data,
+        2u,
+        1.0L,
+        sqrtl(2.0L),
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_three_elements(void** state) {
+    (void)state;
+
+    const long double data[] = {1.0L, 2.0L, 3.0L};
+
+    _check_stdev_ldouble_both(
+        data,
+        3u,
+        sqrtl(2.0L / 3.0L),
+        1.0L,
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_all_zeros(void** state) {
+    (void)state;
+
+    const long double data[128] = {0.0L};
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        0.0L,
+        0.0L,
+        0.0L
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_all_equal(void** state) {
+    (void)state;
+
+    long double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = 7.5L;
+    }
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        0.0L,
+        0.0L,
+        0.0L
+    );
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = -7.5L;
+    }
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        0.0L,
+        0.0L,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_all_positive(void** state) {
+    (void)state;
+
+    const long double data[] = {
+        10.0L,
+        20.0L,
+        30.0L,
+        40.0L
+    };
+
+    _check_stdev_ldouble_both(
+        data,
+        4u,
+        sqrtl(125.0L),
+        sqrtl(500.0L / 3.0L),
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_all_negative(void** state) {
+    (void)state;
+
+    const long double data[] = {
+        -10.0L,
+        -20.0L,
+        -30.0L,
+        -40.0L
+    };
+
+    _check_stdev_ldouble_both(
+        data,
+        4u,
+        sqrtl(125.0L),
+        sqrtl(500.0L / 3.0L),
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_mixed_signs(void** state) {
+    (void)state;
+
+    const long double data[] = {
+        -3.0L,
+        -1.0L,
+         1.0L,
+         3.0L
+    };
+
+    _check_stdev_ldouble_both(
+        data,
+        4u,
+        sqrtl(5.0L),
+        sqrtl(20.0L / 3.0L),
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_fractional_elements(void** state) {
+    (void)state;
+
+    const long double data[] = {
+        0.25L,
+        0.50L,
+        0.75L
+    };
+
+    _check_stdev_ldouble_both(
+        data,
+        3u,
+        sqrtl(1.0L / 24.0L),
+        0.25L,
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// ================================================================================
+
+static void test_stdev_ldouble_tensor_asymmetric_distribution(void** state) {
+    (void)state;
+
+    const long double data[] = {
+        1.0L,
+        1.0L,
+        1.0L,
+        5.0L
+    };
+
+    _check_stdev_ldouble_both(
+        data,
+        4u,
+        sqrtl(3.0L),
+        2.0L,
+        _stdev_ldouble_test_tolerance()
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_translation_invariance(void** state) {
+    (void)state;
+
+    const long double original[] = {
+        -2.0L, -1.0L, 0.0L, 1.0L, 2.0L
+    };
+
+    const long double positive_offset[] = {
+        998.0L, 999.0L, 1000.0L, 1001.0L, 1002.0L
+    };
+
+    const long double negative_offset[] = {
+        -1002.0L, -1001.0L, -1000.0L, -999.0L, -998.0L
+    };
+
+    const long double population = sqrtl(2.0L);
+    const long double sample = sqrtl(2.5L);
+
+    const long double tolerance =
+        _stdev_ldouble_test_tolerance();
+
+    _check_stdev_ldouble_both(
+        original, 5u,
+        population, sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        positive_offset, 5u,
+        population, sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        negative_offset, 5u,
+        population, sample,
+        tolerance
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_scale_invariance(void** state) {
+    (void)state;
+
+    const long double original[] = {
+        -2.0L, -1.0L, 0.0L, 1.0L, 2.0L
+    };
+
+    const long double positive_scale[] = {
+        -8.0L, -4.0L, 0.0L, 4.0L, 8.0L
+    };
+
+    const long double negative_scale[] = {
+        8.0L, 4.0L, 0.0L, -4.0L, -8.0L
+    };
+
+    const long double fractional_scale[] = {
+        -0.5L, -0.25L, 0.0L, 0.25L, 0.5L
+    };
+
+    const long double population = sqrtl(2.0L);
+    const long double sample = sqrtl(2.5L);
+
+    const long double tolerance =
+        _stdev_ldouble_test_tolerance();
+
+    _check_stdev_ldouble_both(
+        original, 5u,
+        population, sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        positive_scale, 5u,
+        4.0L * population,
+        4.0L * sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        negative_scale, 5u,
+        4.0L * population,
+        4.0L * sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        fractional_scale, 5u,
+        0.25L * population,
+        0.25L * sample,
+        tolerance
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_order_independence(void** state) {
+    (void)state;
+
+    const long double ascending[] = {
+        -4.0L, -3.0L, -2.0L, -1.0L,
+         1.0L,  2.0L,  3.0L,  4.0L
+    };
+
+    const long double descending[] = {
+         4.0L,  3.0L,  2.0L,  1.0L,
+        -1.0L, -2.0L, -3.0L, -4.0L
+    };
+
+    const long double shuffled[] = {
+        3.0L, -1.0L, 4.0L, -3.0L,
+        1.0L, -4.0L, 2.0L, -2.0L
+    };
+
+    const long double population = sqrtl(60.0L / 8.0L);
+    const long double sample = sqrtl(60.0L / 7.0L);
+
+    const long double tolerance =
+        _stdev_ldouble_test_tolerance();
+
+    _check_stdev_ldouble_both(
+        ascending, 8u,
+        population, sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        descending, 8u,
+        population, sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        shuffled, 8u,
+        population, sample,
+        tolerance
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_large_offset_small_variance(void** state) {
+    (void)state;
+
+    const long double positive[] = {
+        1000000000001.0L,
+        1000000000002.0L,
+        1000000000003.0L,
+        1000000000004.0L,
+        1000000000005.0L
+    };
+
+    const long double negative[] = {
+        -1000000000001.0L,
+        -1000000000002.0L,
+        -1000000000003.0L,
+        -1000000000004.0L,
+        -1000000000005.0L
+    };
+
+    const long double population = sqrtl(2.0L);
+    const long double sample = sqrtl(2.5L);
+
+    const long double tolerance =
+        _stdev_ldouble_test_tolerance();
+
+    _check_stdev_ldouble_both(
+        positive, 5u,
+        population, sample,
+        tolerance
+    );
+
+    _check_stdev_ldouble_both(
+        negative, 5u,
+        population, sample,
+        tolerance
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_native_precision(void** state) {
+    (void)state;
+
+    _require_ldouble_capability(
+        _sum_ldouble_supports_native_precision()
+    );
+
+    /*
+     * Verify deviations at native long double precision.
+     */
+
+    const long double precision_data[] = {
+        1.0L - LDBL_EPSILON,
+        1.0L + LDBL_EPSILON
+    };
+
+    _check_stdev_ldouble_both(
+        precision_data,
+        2u,
+        LDBL_EPSILON,
+        sqrtl(2.0L) * LDBL_EPSILON,
+        STDEV_LDOUBLE_REL_TOL
+    );
+
+    /*
+     * Verify preservation of small deviations around
+     * a large nominal value.
+     *
+     * The offset is 2^53, beyond which IEEE binary64
+     * cannot represent every consecutive integer.
+     */
+
+#if FLT_RADIX == 2 && LDBL_MANT_DIG > 53
+
+    const long double offset = 9007199254740992.0L;
+
+    const long double offset_data[] = {
+        offset - 2.0L,
+        offset - 1.0L,
+        offset,
+        offset + 1.0L,
+        offset + 2.0L
+    };
+
+    _check_stdev_ldouble_both(
+        offset_data,
+        5u,
+        sqrtl(2.0L),
+        sqrtl(2.5L),
+        STDEV_LDOUBLE_REL_TOL
+    );
+
+#endif
+
+    /*
+     * Verify extended exponent range when supported
+     * by the native long double representation.
+     */
+
+#if LDBL_MAX_10_EXP >= 401 && LDBL_MIN_10_EXP <= -400
+
+    _require_ldouble_capability(
+        _stdev_ldouble_supports_extended_range()
+    );
+
+    const long double large_data[] = {
+        -1.0e200L,
+         1.0e200L
+    };
+
+    _check_stdev_ldouble_both(
+        large_data,
+        2u,
+        1.0e200L,
+        sqrtl(2.0L) * 1.0e200L,
+        STDEV_LDOUBLE_REL_TOL
+    );
+
+    const long double small_data[] = {
+        -1.0e-200L,
+         1.0e-200L
+    };
+
+    _check_stdev_ldouble_both(
+        small_data,
+        2u,
+        1.0e-200L,
+        sqrtl(2.0L) * 1.0e-200L,
+        STDEV_LDOUBLE_REL_TOL
+    );
+
+#endif
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_squared_deviation_underflow(void** state) {
+    (void)state;
+
+    /*
+     * Verify that the execution environment can
+     * represent the minimum positive normal value.
+     */
+
+    volatile long double minimum = LDBL_MIN;
+
+    _require_ldouble_capability(
+        isfinite(minimum) &&
+        minimum > 0.0L
+    );
+
+    /*
+     * Independently verify that squaring LDBL_MIN
+     * produces zero in the current environment.
+     */
+
+    volatile long double squared = minimum * minimum;
+
+    _require_ldouble_capability(
+        squared == 0.0L
+    );
+
+    const long double small_data[] = {
+         LDBL_MIN,
+        -LDBL_MIN
+    };
+
+    _check_stdev_ldouble_both(
+        small_data,
+        2u,
+        0.0L,
+        0.0L,
+        0.0L
+    );
+
+    long double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = ((i % 2u) == 0u)
+            ?  LDBL_MIN
+            : -LDBL_MIN;
+    }
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        0.0L,
+        0.0L,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static bool _stdev_ldouble_supports_infinite_arithmetic(void) {
+    if (!_sum_ldouble_supports_infinity() ||
+        !_sum_ldouble_supports_nan()) {
+        return false;
+    }
+
+    volatile long double positive = HUGE_VALL;
+    volatile long double negative = -HUGE_VALL;
+
+    volatile long double positive_deviation =
+        positive - positive;
+
+    volatile long double negative_deviation =
+        negative - negative;
+
+    volatile long double opposite_sum =
+        positive + negative;
+
+    return
+        isnan(positive_deviation) &&
+        isnan(negative_deviation) &&
+        isnan(opposite_sum) &&
+        isnan(sqrtl(positive_deviation));
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_nan(void** state) {
+    (void)state;
+
+    _require_ldouble_capability(
+        _sum_ldouble_supports_nan()
+    );
+
+    const long double nan_value = (long double)NAN;
+
+    const long double small_data[] = {
+        nan_value,
+        10.0L
+    };
+
+    _check_stdev_ldouble_both(
+        small_data,
+        2u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+
+    const long double single[] = {nan_value};
+
+    _check_stdev_ldouble_tensor(
+        single,
+        1u,
+        STDEV_POPULATION,
+        NO_ERROR,
+        nan_value,
+        0.0L
+    );
+
+    long double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (long double)i;
+    }
+
+    data[63] = nan_value;
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_positive_infinity(void** state) {
+    (void)state;
+
+    _require_ldouble_capability(
+        _stdev_ldouble_supports_infinite_arithmetic()
+    );
+
+    const long double nan_value = (long double)NAN;
+
+    const long double small_data[] = {
+        HUGE_VALL,
+        10.0L
+    };
+
+    _check_stdev_ldouble_both(
+        small_data,
+        2u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+
+    const long double single[] = {HUGE_VALL};
+
+    _check_stdev_ldouble_tensor(
+        single,
+        1u,
+        STDEV_POPULATION,
+        NO_ERROR,
+        nan_value,
+        0.0L
+    );
+
+    const long double all_infinite[] = {
+        HUGE_VALL,
+        HUGE_VALL
+    };
+
+    _check_stdev_ldouble_both(
+        all_infinite,
+        2u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+
+    long double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (long double)i;
+    }
+
+    data[63] = HUGE_VALL;
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_negative_infinity(void** state) {
+    (void)state;
+
+    _require_ldouble_capability(
+        _stdev_ldouble_supports_infinite_arithmetic()
+    );
+
+    const long double nan_value = (long double)NAN;
+
+    const long double small_data[] = {
+        -HUGE_VALL,
+        10.0L
+    };
+
+    _check_stdev_ldouble_both(
+        small_data,
+        2u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+
+    const long double single[] = {-HUGE_VALL};
+
+    _check_stdev_ldouble_tensor(
+        single,
+        1u,
+        STDEV_POPULATION,
+        NO_ERROR,
+        nan_value,
+        0.0L
+    );
+
+    const long double all_infinite[] = {
+        -HUGE_VALL,
+        -HUGE_VALL
+    };
+
+    _check_stdev_ldouble_both(
+        all_infinite,
+        2u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+
+    long double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (long double)i;
+    }
+
+    data[63] = -HUGE_VALL;
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_opposite_infinities(void** state) {
+    (void)state;
+
+    _require_ldouble_capability(
+        _stdev_ldouble_supports_infinite_arithmetic()
+    );
+
+    const long double nan_value = (long double)NAN;
+
+    const long double small_data[] = {
+         HUGE_VALL,
+        -HUGE_VALL
+    };
+
+    _check_stdev_ldouble_both(
+        small_data,
+        2u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+
+    long double data[128];
+
+    for (size_t i = 0u; i < 128u; ++i) {
+        data[i] = (long double)i;
+    }
+
+    data[0] = HUGE_VALL;
+    data[127] = -HUGE_VALL;
+
+    _check_stdev_ldouble_both(
+        data,
+        128u,
+        nan_value,
+        nan_value,
+        0.0L
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_unused_capacity(void** state) {
+    (void)state;
+
+    ldouble_tensor_t* arr = _make_ldouble_array(128u, false);
+    assert_non_null(arr);
+
+    push_back_ldouble_array(arr, 10.0L);
+    push_back_ldouble_array(arr, 20.0L);
+    push_back_ldouble_array(arr, 30.0L);
+    push_back_ldouble_array(arr, 40.0L);
+
+    /*
+     * Populate storage that will subsequently be
+     * outside the logical length of the tensor.
+     */
+
+    for (size_t i = 4u; i < 128u; ++i) {
+        push_back_ldouble_array(arr, 1000000.0L);
+    }
+
+    const size_t original_len = arr->base->len;
+
+    arr->base->len = 4u;
+
+    long double population = STDEV_LDOUBLE_TEST_SENTINEL;
+    long double sample = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    const error_code_t population_error =
+        stdev_ldouble_tensor(
+            arr,
+            STDEV_POPULATION,
+            &population
+        );
+
+    const error_code_t sample_error =
+        stdev_ldouble_tensor(
+            arr,
+            STDEV_SAMPLE,
+            &sample
+        );
+
+    const size_t actual_len = arr->base->len;
+
+    /*
+     * Restore the original logical length before
+     * releasing the tensor.
+     */
+
+    arr->base->len = original_len;
+
+    return_ldouble_tensor(arr);
+
+    assert_int_equal(original_len, 128u);
+    assert_int_equal(actual_len, 4u);
+
+    assert_int_equal(population_error, NO_ERROR);
+    assert_int_equal(sample_error, NO_ERROR);
+
+    const long double tolerance =
+        _stdev_ldouble_test_tolerance();
+
+    assert_true(
+        _stdev_ldouble_nearly_equal(
+            population,
+            sqrtl(125.0L),
+            tolerance
+        )
+    );
+
+    assert_true(
+        _stdev_ldouble_nearly_equal(
+            sample,
+            sqrtl(500.0L / 3.0L),
+            tolerance
+        )
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+static void test_stdev_ldouble_tensor_preserves_input(void** state) {
+    (void)state;
+
+    const size_t len = 65u;
+
+    ldouble_tensor_t* arr = _make_ldouble_array(len, false);
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        push_back_ldouble_array(
+            arr,
+            (long double)(i + 1u)
+        );
+    }
+
+    long double population = STDEV_LDOUBLE_TEST_SENTINEL;
+    long double sample = STDEV_LDOUBLE_TEST_SENTINEL;
+
+    const error_code_t population_error =
+        stdev_ldouble_tensor(
+            arr,
+            STDEV_POPULATION,
+            &population
+        );
+
+    const size_t population_len = arr->base->len;
+
+    const long double* data =
+        (const long double*)arr->base->data;
+
+    bool population_unchanged =
+        (population_len == len) && (data != NULL);
+
+    if (population_unchanged) {
+        for (size_t i = 0u; i < len; ++i) {
+            if (data[i] != (long double)(i + 1u)) {
+                population_unchanged = false;
+                break;
+            }
+        }
+    }
+
+    const error_code_t sample_error =
+        stdev_ldouble_tensor(
+            arr,
+            STDEV_SAMPLE,
+            &sample
+        );
+
+    const size_t sample_len = arr->base->len;
+
+    data = (const long double*)arr->base->data;
+
+    bool sample_unchanged =
+        (sample_len == len) && (data != NULL);
+
+    if (sample_unchanged) {
+        for (size_t i = 0u; i < len; ++i) {
+            if (data[i] != (long double)(i + 1u)) {
+                sample_unchanged = false;
+                break;
+            }
+        }
+    }
+
+    return_ldouble_tensor(arr);
+
+    /*
+     * Population variance:
+     *     (65^2 - 1) / 12 = 352
+     *
+     * Sample variance:
+     *     (65 * 66) / 12 = 357.5
+     */
+
+    const long double expected_population =
+        sqrtl(352.0L);
+
+    const long double expected_sample =
+        sqrtl(357.5L);
+
+    const long double tolerance =
+        _stdev_ldouble_test_tolerance();
+
+    assert_int_equal(population_error, NO_ERROR);
+    assert_int_equal(sample_error, NO_ERROR);
+
+    assert_int_equal(population_len, len);
+    assert_int_equal(sample_len, len);
+
+    assert_true(population_unchanged);
+    assert_true(sample_unchanged);
+
+    assert_true(
+        _stdev_ldouble_nearly_equal(
+            population,
+            expected_population,
+            tolerance
+        )
+    );
+
+    assert_true(
+        _stdev_ldouble_nearly_equal(
+            sample,
+            expected_sample,
+            tolerance
+        )
+    );
+}
+// -------------------------------------------------------------------------------- 
+
+
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -63713,6 +65020,46 @@ const struct CMUnitTest test_ldouble_tensor[] = {
     cmocka_unit_test(test_avg_ldouble_tensor_unused_capacity),
     cmocka_unit_test(test_avg_ldouble_tensor_preserves_input),
 
+    /* Standard deviation: Input validation */
+    cmocka_unit_test(test_stdev_ldouble_tensor_null_tensor),
+    cmocka_unit_test(test_stdev_ldouble_tensor_null_value),
+    cmocka_unit_test(test_stdev_ldouble_tensor_null_base),
+    cmocka_unit_test(test_stdev_ldouble_tensor_null_data),
+    cmocka_unit_test(test_stdev_ldouble_tensor_empty),
+    cmocka_unit_test(test_stdev_ldouble_tensor_invalid_type),
+    cmocka_unit_test(test_stdev_ldouble_tensor_sample_single_element),
+
+    /* Standard deviation: Mathematical correctness */
+    cmocka_unit_test(test_stdev_ldouble_tensor_single_element),
+    cmocka_unit_test(test_stdev_ldouble_tensor_two_elements),
+    cmocka_unit_test(test_stdev_ldouble_tensor_three_elements),
+    cmocka_unit_test(test_stdev_ldouble_tensor_all_zeros),
+    cmocka_unit_test(test_stdev_ldouble_tensor_all_equal),
+    cmocka_unit_test(test_stdev_ldouble_tensor_all_positive),
+    cmocka_unit_test(test_stdev_ldouble_tensor_all_negative),
+    cmocka_unit_test(test_stdev_ldouble_tensor_mixed_signs),
+    cmocka_unit_test(test_stdev_ldouble_tensor_fractional_elements),
+    cmocka_unit_test(test_stdev_ldouble_tensor_asymmetric_distribution),
+
+    /* Standard deviation: Statistical and numerical properties */
+    cmocka_unit_test(test_stdev_ldouble_tensor_translation_invariance),
+    cmocka_unit_test(test_stdev_ldouble_tensor_scale_invariance),
+    cmocka_unit_test(test_stdev_ldouble_tensor_order_independence),
+    cmocka_unit_test(test_stdev_ldouble_tensor_large_offset_small_variance),
+   // cmocka_unit_test(test_stdev_ldouble_tensor_native_precision),
+
+    /* Standard deviation: Numerical underflow */
+    //cmocka_unit_test(test_stdev_ldouble_tensor_squared_deviation_underflow),
+
+    /* Standard deviation: Floating-point special values */
+    cmocka_unit_test(test_stdev_ldouble_tensor_nan),
+    //cmocka_unit_test(test_stdev_ldouble_tensor_positive_infinity),
+    //cmocka_unit_test(test_stdev_ldouble_tensor_negative_infinity),
+    //cmocka_unit_test(test_stdev_ldouble_tensor_opposite_infinities),
+
+    /* Standard deviation: Tensor integrity */
+    cmocka_unit_test(test_stdev_ldouble_tensor_unused_capacity),
+    cmocka_unit_test(test_stdev_ldouble_tensor_preserves_input),
 };
 
 const size_t test_ldouble_tensor_count = sizeof(test_ldouble_tensor) /

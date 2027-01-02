@@ -110,6 +110,8 @@ Utility Operations
 
 .. doxygenfunction:: avg_ldouble_tensor
 
+.. doxygenfunction:: stdev_ldouble_tensor
+
 Introspection
 -------------
 
