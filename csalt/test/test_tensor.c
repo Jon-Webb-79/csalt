@@ -48973,6 +48973,878 @@ static void test_stdev_float_tensor_preserves_input(void** state) {
         )
     );
 }
+// -------------------------------------------------------------------------------- 
+
+static void _assert_cum_sum_float_result(
+    const float_tensor_t* arr,
+    const float* expected,
+    size_t len,
+    float tol)
+{
+    assert_non_null(arr);
+    assert_non_null(arr->base);
+    assert_non_null(arr->base->data);
+
+    /* Verify array metadata. */
+    assert_int_equal(arr->base->mode, ARRAY_STRUCT);
+    assert_int_equal(arr->base->ndim, 1u);
+    assert_int_equal(arr->base->len, len);
+    assert_int_equal(arr->base->alloc, len);
+    assert_int_equal(arr->base->dtype, FLOAT_TYPE);
+    assert_int_equal(arr->base->data_size, sizeof(float));
+    assert_false(arr->base->growth);
+
+    assert_non_null(arr->base->shape);
+    assert_non_null(arr->base->strides);
+
+    assert_int_equal(arr->base->shape[0], len);
+    assert_int_equal(arr->base->strides[0], sizeof(float));
+
+    assert_true(isfinite(tol));
+    assert_true(tol >= 0.0f);
+
+    /* Verify cumulative sum values. */
+    const float* data = (const float*)arr->base->data;
+
+    for (size_t i = 0u; i < len; ++i) {
+
+        if (isnan(expected[i])) {
+            assert_true(isnan(data[i]));
+
+        } else if (isinf(expected[i])) {
+            assert_true(isinf(data[i]));
+
+            assert_true(
+                !!signbit(data[i]) ==
+                !!signbit(expected[i]));
+
+        } else {
+            assert_true(isfinite(data[i]));
+
+            assert_true(
+                fabs((double)data[i] -
+                     (double)expected[i]) <= (double)tol);
+        }
+    }
+}
+// --------------------------------------------------------------------------------
+
+static float_tensor_t* _make_cum_sum_float_input(
+    const float* values,
+    size_t len,
+    size_t capacity)
+{
+    assert_true(capacity >= len);
+
+    float_tensor_t* arr =
+        _make_float_array(capacity, false);
+
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        assert_int_equal(
+            push_back_float_array(arr, values[i]),
+            NO_ERROR);
+    }
+
+    return arr;
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_basic(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        1.5f, 2.5f, 3.0f, 4.5f, 5.5f
+    };
+
+    const float expected[] = {
+        1.5f, 4.0f, 7.0f, 11.5f, 17.0f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 16u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    /* Verify independent memory allocations. */
+    assert_ptr_not_equal(arr, result.u.value);
+    assert_ptr_not_equal(arr->base, result.u.value->base);
+    assert_ptr_not_equal(arr->base->data,
+                         result.u.value->base->data);
+
+    /* Verify input preservation. */
+    assert_int_equal(arr->base->len, len);
+    assert_int_equal(arr->base->alloc, 16u);
+
+    assert_memory_equal(
+        arr->base->data, values, sizeof(values));
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_single_element(void** state)
+{
+    (void)state;
+
+    const float values[] = {-42.5f};
+    const float expected[] = {-42.5f};
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 1u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 1u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_all_zeros(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        0.0f, 0.0f, 0.0f, 0.0f
+    };
+
+    const float expected[] = {
+        0.0f, 0.0f, 0.0f, 0.0f
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 4u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 4u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_mixed_zeros(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        5.5f, 0.0f, -3.5f, 0.0f, 2.5f
+    };
+
+    const float expected[] = {
+        5.5f, 5.5f, 2.0f, 2.0f, 4.5f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_all_negative(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        -1.5f, -2.5f, -3.0f, -4.5f, -5.5f
+    };
+
+    const float expected[] = {
+        -1.5f, -4.0f, -7.0f, -11.5f, -17.0f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_mixed_signs(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        10.5f, -15.5f, 5.0f, -10.5f, 20.5f, -10.0f
+    };
+
+    const float expected[] = {
+        10.5f, -5.0f, 0.0f, -10.5f, 10.0f, 0.0f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_decimal_values(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        0.1f, 0.2f, 0.3f, 0.4f, 0.5f
+    };
+
+    const float expected[] = {
+        0.1f, 0.3f, 0.6f, 1.0f, 1.5f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 4.0f * FLT_EPSILON);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_extended_precision(void** state)
+{
+    (void)state;
+
+    if (FLT_RADIX != 2 ||
+        FLT_MANT_DIG != 24 ||
+        DBL_MANT_DIG <= FLT_MANT_DIG ||
+        fegetround() != FE_TONEAREST) {
+
+        skip();
+        return;
+    }
+
+    const float values[] = {
+        16777216.0f,
+        1.0f,
+        1.0f,
+        -16777216.0f
+    };
+
+    const float expected[] = {
+        16777216.0f,
+        16777216.0f,
+        16777218.0f,
+        2.0f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_small_values(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        FLT_MIN,
+        FLT_MIN,
+        -FLT_MIN,
+        FLT_MIN
+    };
+
+    const float expected[] = {
+        FLT_MIN,
+        2.0f * FLT_MIN,
+        FLT_MIN,
+        2.0f * FLT_MIN
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_max_boundary(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        FLT_MAX, 0.0f, -FLT_MAX
+    };
+
+    const float expected[] = {
+        FLT_MAX, FLT_MAX, 0.0f
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 3u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 3u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_negative_max_boundary(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        -FLT_MAX, 0.0f, FLT_MAX
+    };
+
+    const float expected[] = {
+        -FLT_MAX, -FLT_MAX, 0.0f
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 3u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 3u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_positive_overflow(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        FLT_MAX, FLT_MAX
+    };
+
+    const float expected[] = {
+        FLT_MAX, INFINITY
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 2u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 2u, 0.0f);
+
+    assert_memory_equal(
+        arr->base->data, values, sizeof(values));
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_negative_overflow(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        -FLT_MAX, -FLT_MAX
+    };
+
+    const float expected[] = {
+        -FLT_MAX, -INFINITY
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 2u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 2u, 0.0f);
+
+    assert_memory_equal(
+        arr->base->data, values, sizeof(values));
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_positive_overflow_recovery(void** state)
+{
+    (void)state;
+
+    if (DBL_MAX / 2.0 < (double)FLT_MAX) {
+        skip();
+        return;
+    }
+
+    const float values[] = {
+        FLT_MAX,
+        FLT_MAX,
+        -FLT_MAX,
+        -FLT_MAX
+    };
+
+    const float expected[] = {
+        FLT_MAX,
+        INFINITY,
+        FLT_MAX,
+        0.0f
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 4u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 4u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_negative_overflow_recovery(void** state)
+{
+    (void)state;
+
+    if (DBL_MAX / 2.0 < (double)FLT_MAX) {
+        skip();
+        return;
+    }
+
+    const float values[] = {
+        -FLT_MAX,
+        -FLT_MAX,
+        FLT_MAX,
+        FLT_MAX
+    };
+
+    const float expected[] = {
+        -FLT_MAX,
+        -INFINITY,
+        -FLT_MAX,
+        0.0f
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 4u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 4u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_nan_propagation(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        1.0f, 2.0f, NAN, 3.0f, 4.0f
+    };
+
+    const float expected[] = {
+        1.0f, 3.0f, NAN, NAN, NAN
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_nan_at_front(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        NAN, 1.0f, 2.0f, INFINITY
+    };
+
+    const float expected[] = {
+        NAN, NAN, NAN, NAN
+    };
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, 4u, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, 4u, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_positive_infinity(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        1.0f, INFINITY, -2.0f, INFINITY, -FLT_MAX
+    };
+
+    const float expected[] = {
+        1.0f, INFINITY, INFINITY, INFINITY, INFINITY
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_negative_infinity(void** state)
+{
+    (void)state;
+
+    const float values[] = {
+        1.0f, -INFINITY, 2.0f, -INFINITY, FLT_MAX
+    };
+
+    const float expected[] = {
+        1.0f, -INFINITY, -INFINITY, -INFINITY, -INFINITY
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_t* arr =
+        _make_cum_sum_float_input(values, len, 8u);
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_opposing_infinities(void** state)
+{
+    (void)state;
+
+    const float values[][4] = {
+        { INFINITY, -INFINITY, 1.0f, 2.0f},
+        {-INFINITY,  INFINITY, 1.0f, 2.0f}
+    };
+
+    const float expected[][4] = {
+        { INFINITY, NAN, NAN, NAN},
+        {-INFINITY, NAN, NAN, NAN}
+    };
+
+    const size_t cases = sizeof(values) / sizeof(values[0]);
+
+    for (size_t i = 0u; i < cases; ++i) {
+
+        float_tensor_t* arr =
+            _make_cum_sum_float_input(values[i], 4u, 8u);
+
+        float_tensor_expect_t result =
+            cum_sum_float_array(arr, heap_allocator());
+
+        assert_true(result.has_value);
+
+        _assert_cum_sum_float_result(
+            result.u.value, expected[i], 4u, 0.0f);
+
+        return_float_tensor(result.u.value);
+        return_float_tensor(arr);
+    }
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_null_tensor(void** state)
+{
+    (void)state;
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(NULL, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, NULL_POINTER);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_null_base(void** state)
+{
+    (void)state;
+
+    float_tensor_t arr = {
+        .base = NULL
+    };
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(&arr, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, NULL_POINTER);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_empty(void** state)
+{
+    (void)state;
+
+    float_tensor_t* arr = _make_float_array(8u, false);
+
+    assert_non_null(arr);
+    assert_non_null(arr->base);
+    assert_int_equal(arr->base->len, 0u);
+
+    /* Test an empty array. */
+    float_tensor_expect_t result =
+        cum_sum_float_array(arr, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, EMPTY);
+
+    /* Populate the array before testing a NULL data pointer. */
+    assert_int_equal(
+        push_back_float_array(arr, 42.5f),
+        NO_ERROR);
+
+    assert_non_null(arr->base->data);
+    assert_int_equal(arr->base->len, 1u);
+
+    uint8_t* original_data = arr->base->data;
+    arr->base->data = NULL;
+
+    result = cum_sum_float_array(arr, heap_allocator());
+
+    /* Restore the data pointer before evaluating assertions. */
+    arr->base->data = original_data;
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, EMPTY);
+
+    return_float_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_float_array_multidimensional(void** state)
+{
+    (void)state;
+
+    const size_t shape[] = {2u, 2u, 2u};
+
+    const float values[] = {
+        1.5f, -2.0f, 3.5f, -4.0f,
+        5.5f, -6.0f, 7.5f, -8.0f
+    };
+
+    const float expected[] = {
+        1.5f, -0.5f, 3.0f, -1.0f,
+        4.5f, -1.5f, 6.0f, -2.0f
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    float_tensor_expect_t input =
+        init_float_tensor(3u, shape, heap_allocator());
+
+    assert_true(input.has_value);
+    assert_non_null(input.u.value);
+
+    float_tensor_t* t = input.u.value;
+
+    assert_int_equal(t->base->mode, TENSOR_STRUCT);
+    assert_int_equal(t->base->ndim, 3u);
+    assert_int_equal(t->base->len, len);
+
+    /* Populate the tensor in row-major order. */
+    size_t index = 0u;
+
+    for (size_t i = 0u; i < shape[0]; ++i) {
+        for (size_t j = 0u; j < shape[1]; ++j) {
+            for (size_t k = 0u; k < shape[2]; ++k) {
+
+                const size_t idx[] = {i, j, k};
+
+                assert_int_equal(
+                    set_float_tensor_nd_index(
+                        t, idx, values[index]),
+                    NO_ERROR);
+
+                ++index;
+            }
+        }
+    }
+
+    float_tensor_expect_t result =
+        cum_sum_float_array(t, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_float_result(
+        result.u.value, expected, len, 0.0f);
+
+    /* Verify independent memory allocations. */
+    assert_ptr_not_equal(t, result.u.value);
+    assert_ptr_not_equal(t->base, result.u.value->base);
+    assert_ptr_not_equal(t->base->data,
+                         result.u.value->base->data);
+
+    /* Verify preservation of the original tensor. */
+    assert_int_equal(t->base->mode, TENSOR_STRUCT);
+    assert_int_equal(t->base->ndim, 3u);
+    assert_int_equal(t->base->len, len);
+    assert_int_equal(t->base->alloc, len);
+
+    assert_int_equal(t->base->shape[0], 2u);
+    assert_int_equal(t->base->shape[1], 2u);
+    assert_int_equal(t->base->shape[2], 2u);
+
+    assert_memory_equal(
+        t->base->data, values, sizeof(values));
+
+    return_float_tensor(result.u.value);
+    return_float_tensor(t);
+}
+// --------------------------------------------------------------------------------
+
+
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -49569,6 +50441,42 @@ const struct CMUnitTest test_float_tensor[] = {
     /* Standard deviation: Tensor integrity */
     cmocka_unit_test(test_stdev_float_tensor_unused_capacity),
     cmocka_unit_test(test_stdev_float_tensor_preserves_input),
+
+    // Cumulative sum arithmetic tests
+    cmocka_unit_test(test_cum_sum_float_array_basic),
+    cmocka_unit_test(test_cum_sum_float_array_single_element),
+    cmocka_unit_test(test_cum_sum_float_array_all_zeros),
+    cmocka_unit_test(test_cum_sum_float_array_mixed_zeros),
+    cmocka_unit_test(test_cum_sum_float_array_all_negative),
+    cmocka_unit_test(test_cum_sum_float_array_mixed_signs),
+
+    // Floating-point precision tests
+    cmocka_unit_test(test_cum_sum_float_array_decimal_values),
+    cmocka_unit_test(test_cum_sum_float_array_extended_precision),
+    cmocka_unit_test(test_cum_sum_float_array_small_values),
+
+    // Floating-point boundary and range overflow tests
+    cmocka_unit_test(test_cum_sum_float_array_max_boundary),
+    cmocka_unit_test(test_cum_sum_float_array_negative_max_boundary),
+    cmocka_unit_test(test_cum_sum_float_array_positive_overflow),
+    cmocka_unit_test(test_cum_sum_float_array_negative_overflow),
+    cmocka_unit_test(test_cum_sum_float_array_positive_overflow_recovery),
+    cmocka_unit_test(test_cum_sum_float_array_negative_overflow_recovery),
+
+    // NaN and infinity propagation tests
+    cmocka_unit_test(test_cum_sum_float_array_nan_propagation),
+    cmocka_unit_test(test_cum_sum_float_array_nan_at_front),
+    cmocka_unit_test(test_cum_sum_float_array_positive_infinity),
+    cmocka_unit_test(test_cum_sum_float_array_negative_infinity),
+    cmocka_unit_test(test_cum_sum_float_array_opposing_infinities),
+
+    // Invalid input tests
+    cmocka_unit_test(test_cum_sum_float_array_null_tensor),
+    cmocka_unit_test(test_cum_sum_float_array_null_base),
+    cmocka_unit_test(test_cum_sum_float_array_empty),
+
+    // Multidimensional tensor tests
+    cmocka_unit_test(test_cum_sum_float_array_multidimensional),
 };
 
 const size_t test_float_tensor_count = sizeof(test_float_tensor) /

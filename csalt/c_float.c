@@ -473,6 +473,68 @@ error_code_t stdev_float_tensor(
 
     return NO_ERROR;
 }
+// -------------------------------------------------------------------------------- 
+
+float_tensor_expect_t cum_sum_float_array(
+    const float_tensor_t* t,
+    allocator_vtable_t alloc_v)
+{
+    if (t == NULL || t->base == NULL) {
+        return (float_tensor_expect_t){
+            .has_value = false,
+            .u.error = NULL_POINTER
+        };
+    }
+
+    if (t->base->data == NULL || t->base->len == 0u) {
+        return (float_tensor_expect_t){
+            .has_value = false,
+            .u.error = EMPTY
+        };
+    }
+
+    const size_t len = t->base->len;
+    const float* src = (const float*)t->base->data;
+
+    /* Allocate the destination array. */
+    float_tensor_expect_t result =
+        init_float_array(len, false, alloc_v);
+
+    if (!result.has_value) {
+        return result;
+    }
+
+    float_tensor_t* out = result.u.value;
+    float* dst = (float*)out->base->data;
+
+    /* Use a higher-precision accumulator. */
+    double sum = 0.0;
+
+    /* Compute the cumulative sum. */
+    for (size_t i = 0u; i < len; ++i) {
+
+        sum += (double)src[i];
+
+        /*
+         * Explicitly handle values outside the representable
+         * finite range of float before narrowing the result.
+         */
+        if (sum > (double)FLT_MAX) {
+            dst[i] = INFINITY;
+        } else if (sum < -(double)FLT_MAX) {
+            dst[i] = -INFINITY;
+        } else {
+            dst[i] = (float)sum;
+        }
+    }
+
+    /* Update the destination array metadata. */
+    out->base->len = len;
+    out->base->shape[0] = len;
+
+    return result;
+}
+// --------------------------------------------------------------------------------
 // ================================================================================
 // ================================================================================
 // eof

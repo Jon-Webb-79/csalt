@@ -112,6 +112,8 @@ Utility Operations
 
 .. doxygenfunction:: stdev_float_tensor
 
+.. doxygenfunction:: cum_sum_float_array
+
 Introspection
 -------------
 
