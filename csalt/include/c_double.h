@@ -2388,6 +2388,245 @@ static inline error_code_t get_double_tensor_nd_index(const double_tensor_t* t,
     if (t == NULL || idx == NULL || out == NULL) return NULL_POINTER;
     return get_tensor_nd_index(t->base, idx, out, DOUBLE_TYPE);
 }
+// -------------------------------------------------------------------------------- 
+
+/**
+ * @brief Compute the cumulative sum of a double-precision floating-point tensor.
+ *
+ * Computes the inclusive cumulative sum (prefix sum) of all elements
+ * in the specified tensor and stores the results in a newly allocated
+ * one-dimensional array of type double_tensor_t.
+ *
+ * The input tensor may have any dimensionality and may be configured
+ * in either TENSOR_STRUCT or ARRAY_STRUCT mode. Elements are traversed
+ * in contiguous row-major memory order, independent of the shape or
+ * dimensionality of the input tensor.
+ *
+ * Each element in the resulting array is computed as:
+ *
+ * @f[
+ *     y_i = \sum_{j=0}^{i} x_j
+ * @f]
+ *
+ * where @f$x_j@f$ represents an element of the input tensor and
+ * @f$y_i@f$ represents an element of the resulting array.
+ *
+ * The resulting array is allocated using the allocator supplied by
+ * the caller. Its capacity and populated length are equal to the
+ * populated length of the input tensor. Automatic capacity growth
+ * is disabled.
+ *
+ * A long double accumulator is used internally to reduce the
+ * accumulation of floating-point rounding errors on platforms
+ * where long double provides greater precision than double.
+ *
+ * Each intermediate cumulative sum is converted to double precision
+ * before being stored in the resulting array. The converted value
+ * is not fed back into the accumulator.
+ *
+ * Consequently, the resulting cumulative sums may be more accurate
+ * than those produced using a double-precision accumulator. However,
+ * rounding errors may still occur during accumulation and conversion
+ * to the output data type.
+ *
+ * On platforms where long double and double have equivalent
+ * floating-point representations, no additional accumulation
+ * precision or exponent range is provided.
+ *
+ * @par Floating-Point Range Overflow
+ * If an intermediate cumulative sum exceeds DBL_MAX, positive
+ * infinity is stored in the corresponding output element. If an
+ * intermediate cumulative sum falls below -DBL_MAX, negative
+ * infinity is stored in the corresponding output element.
+ *
+ * These range checks are performed before converting the accumulator
+ * to double to avoid out-of-range floating-point narrowing conversions.
+ *
+ * Floating-point range overflow does not cause the function to return
+ * NUMERIC_OVERFLOW.
+ *
+ * The internal long double accumulator is preserved when an output
+ * element exceeds the finite range of double. Consequently,
+ * subsequent input elements may bring the cumulative sum back
+ * within the finite range of double, provided the accumulator
+ * remains finite.
+ *
+ * Recovery from output range overflow depends on the exponent range
+ * supported by long double on the target platform.
+ *
+ * If the internal accumulator itself overflows to infinity,
+ * subsequent additions of finite values cannot restore a finite
+ * cumulative sum under IEEE 754 arithmetic.
+ *
+ * @par NaN and Infinity Handling
+ * Under IEEE 754 floating-point arithmetic, the following behavior
+ * applies:
+ *
+ * - A NaN input causes the corresponding cumulative sum and all
+ *   subsequent cumulative sums to be NaN.
+ *
+ * - Adding positive infinity to a finite accumulator produces
+ *   positive infinity, which propagates through subsequent
+ *   additions unless negative infinity or NaN is encountered.
+ *
+ * - Adding negative infinity to a finite accumulator produces
+ *   negative infinity, which propagates through subsequent
+ *   additions unless positive infinity or NaN is encountered.
+ *
+ * - Adding infinities of the same sign preserves the infinity
+ *   and its sign.
+ *
+ * - Adding positive infinity and negative infinity produces
+ *   NaN, which propagates through all subsequent cumulative sums.
+ *
+ * NaN and infinity are considered valid floating-point values and
+ * do not cause the function to return an error.
+ *
+ * @param[in] t Pointer to the constant double-precision floating-point
+ *              tensor whose cumulative sum is to be computed.
+ * @param[in] alloc_v Allocator vtable used to allocate the resulting
+ *                    array and its associated memory.
+ *
+ * @return double_tensor_expect_t Structure containing either the
+ *         resulting cumulative sum array or an error code.
+ *
+ *         On success:
+ *         - has_value is true.
+ *         - u.value points to the newly allocated array.
+ *
+ *         On failure:
+ *         - has_value is false.
+ *         - u.error contains the corresponding error_code_t value.
+ *
+ * @par Error Conditions
+ * The function returns the following error codes under the
+ * specified conditions:
+ *
+ * - NULL_POINTER:
+ *   - The input tensor pointer (t) is NULL.
+ *   - The underlying base tensor pointer (t->base) is NULL.
+ *
+ * - EMPTY:
+ *   - The underlying data pointer (t->base->data) is NULL.
+ *   - The input tensor length (t->base->len) is zero.
+ *
+ * - Allocation errors:
+ *   - Any error returned by init_double_array() is propagated
+ *     directly to the caller.
+ *
+ * @pre Any non-NULL input tensor must be a valid, initialized
+ *      double_tensor_t.
+ * @pre The supplied allocator vtable must be valid.
+ * @pre The documented NaN, infinity, and overflow behavior assumes
+ *      IEEE 754-compatible floating-point arithmetic with
+ *      non-trapping floating-point exceptions.
+ *
+ * @post On success, the resulting tensor has the following properties:
+ *       - dtype == DOUBLE_TYPE
+ *       - mode == ARRAY_STRUCT
+ *       - ndim == 1
+ *       - len == t->base->len
+ *       - alloc == t->base->len
+ *       - data_size == sizeof(double)
+ *       - growth == false
+ *       - shape[0] == t->base->len
+ *       - strides[0] == sizeof(double)
+ *
+ * @note The input tensor is not modified by this operation.
+ * @note The resulting array is independent of the input tensor.
+ * @note The allocator used for the resulting array may differ from
+ *       the allocator associated with the input tensor.
+ * @note Positive, negative, and zero-valued elements are supported.
+ * @note The resulting cumulative sum is not necessarily monotonic
+ *       because negative input elements may decrease its value.
+ * @note A non-empty tensor containing only zero-valued elements
+ *       produces an array containing only zero-valued elements.
+ * @note Only populated elements of the input tensor are processed.
+ *       Unused allocated capacity is ignored.
+ * @note A long double accumulator is used regardless of the
+ *       dimensionality of the input tensor.
+ * @note The output array retains the original double-precision
+ *       floating-point data type.
+ * @note The precision and exponent range of long double are
+ *       platform dependent.
+ * @note Additional accumulation precision is available when
+ *       LDBL_MANT_DIG is greater than DBL_MANT_DIG.
+ * @note A greater exponent range may permit recovery from
+ *       intermediate output range overflow.
+ * @note Floating-point results may vary between platforms due to
+ *       differences in floating-point representation, evaluation
+ *       precision, exponent range, and rounding modes.
+ * @note The explicit output range checks produce infinity whenever
+ *       the accumulator exceeds the finite range of double, even
+ *       when ordinary floating-point rounding might otherwise
+ *       produce DBL_MAX or -DBL_MAX.
+ * @note This function uses a scalar implementation and does not
+ *       require architecture-specific SIMD instructions.
+ * @note No partially populated array is returned on failure.
+ *
+ * @warning The caller is responsible for releasing the resulting
+ *          array using return_double_tensor().
+ * @warning Compiler optimizations that disregard IEEE 754 semantics,
+ *          such as -ffast-math, may alter NaN propagation, infinity
+ *          handling, and floating-point rounding behavior.
+ * @warning Floating-point emulation environments may not reproduce
+ *          the full precision or exponent range of native long double
+ *          arithmetic. Results obtained under such environments may
+ *          differ from results obtained during native execution.
+ *
+ * @par Time Complexity
+ * O(n), where n is the number of populated elements in the input
+ * tensor. Each element is visited exactly once on successful
+ * completion.
+ *
+ * @par Space Complexity
+ * O(n) for the newly allocated output array and O(1) for auxiliary
+ * working storage.
+ *
+ * @par Example
+ * @code{.c}
+ * #include "c_double.h"
+ *
+ * double_tensor_expect_t input =
+ *     init_double_array(5u, false, heap_allocator());
+ *
+ * if (input.has_value) {
+ *     double_tensor_t* t = input.u.value;
+ *
+ *     push_back_double_array(t, 1.5);
+ *     push_back_double_array(t, 2.5);
+ *     push_back_double_array(t, -1.0);
+ *     push_back_double_array(t, 0.0);
+ *     push_back_double_array(t, 3.5);
+ *
+ *     double_tensor_expect_t result =
+ *         cum_sum_double_array(t, heap_allocator());
+ *
+ *     if (result.has_value) {
+ *         double_tensor_t* cumulative = result.u.value;
+ *
+ *         // cumulative contains:
+ *         // {1.5, 4.0, 3.0, 3.0, 6.5}
+ *
+ *         return_double_tensor(cumulative);
+ *     } else {
+ *         // Handle result.u.error.
+ *     }
+ *
+ *     return_double_tensor(t);
+ * }
+ * @endcode
+ *
+ * @see init_double_array()
+ * @see return_double_tensor()
+ * @see sum_double_tensor()
+ * @see cum_sum_float_array()
+ * @see cum_sum_ldouble_array()
+ */
+double_tensor_expect_t cum_sum_double_array(
+    const double_tensor_t* t,
+    allocator_vtable_t alloc_v);
+// --------------------------------------------------------------------------------
 // ================================================================================ 
 // ================================================================================ 
 #ifdef __cplusplus

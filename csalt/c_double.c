@@ -464,7 +464,67 @@ error_code_t stdev_double_tensor(
 
     return NO_ERROR;
 }
-// ================================================================================
+// -------------------------------------------------------------------------------- 
+
+double_tensor_expect_t cum_sum_double_array(
+    const double_tensor_t* t,
+    allocator_vtable_t alloc_v)
+{
+    if (t == NULL || t->base == NULL) {
+        return (double_tensor_expect_t){
+            .has_value = false,
+            .u.error = NULL_POINTER
+        };
+    }
+
+    if (t->base->data == NULL || t->base->len == 0u) {
+        return (double_tensor_expect_t){
+            .has_value = false,
+            .u.error = EMPTY
+        };
+    }
+
+    const size_t len = t->base->len;
+    const double* src = (const double*)t->base->data;
+
+    /* Allocate the destination array. */
+    double_tensor_expect_t result =
+        init_double_array(len, false, alloc_v);
+
+    if (!result.has_value) {
+        return result;
+    }
+
+    double_tensor_t* out = result.u.value;
+    double* dst = (double*)out->base->data;
+
+    /* Use a higher-precision accumulator where supported. */
+    long double sum = 0.0L;
+
+    /* Compute the cumulative sum. */
+    for (size_t i = 0u; i < len; ++i) {
+
+        sum += (long double)src[i];
+
+        /*
+         * Explicitly handle values outside the representable
+         * finite range of double before narrowing the result.
+         */
+        if (sum > (long double)DBL_MAX) {
+            dst[i] = INFINITY;
+        } else if (sum < -(long double)DBL_MAX) {
+            dst[i] = -INFINITY;
+        } else {
+            dst[i] = (double)sum;
+        }
+    }
+
+    /* Update the destination array metadata. */
+    out->base->len = len;
+    out->base->shape[0] = len;
+
+    return result;
+}
 // ================================================================================
 // ================================================================================
 // eof
