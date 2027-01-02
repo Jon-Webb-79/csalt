@@ -1,1 +1,1 @@
-1. cumulative_sum (int64, float, double, ldouble)
+1. cumulative_sum (float, double, ldouble)
