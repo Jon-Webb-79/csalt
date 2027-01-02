@@ -526,6 +526,223 @@ static inline error_code_t simd_sum_double(
         value
     );
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_double_checked_accumulate(
+    double* sum,
+    double element,
+    double mean
+) {
+    const double deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+        return false;
+    }
+
+    const double squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const double next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+
+static inline error_code_t _stdev_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double mean,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_double_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+
+static inline bool _stdev_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const double next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_double_avx512_overflow(
+    __m512d a,
+    __m512d b,
+    __m512d result
+) {
+    const __m512i magnitude =
+        _mm512_set1_epi64(
+            INT64_C(0x7FFFFFFFFFFFFFFF)
+        );
+
+    const __m512d infinity =
+        _mm512_set1_pd(INFINITY);
+
+    const __m512d abs_a = _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(a),
+            magnitude
+        )
+    );
+
+    const __m512d abs_b = _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(b),
+            magnitude
+        )
+    );
+
+    const __m512d abs_result = _mm512_castsi512_pd(
+        _mm512_and_si512(
+            _mm512_castpd_si512(result),
+            magnitude
+        )
+    );
+
+    const __mmask8 finite_a =
+        _mm512_cmp_pd_mask(
+            abs_a,
+            infinity,
+            _CMP_LT_OQ
+        );
+
+    const __mmask8 finite_b =
+        _mm512_cmp_pd_mask(
+            abs_b,
+            infinity,
+            _CMP_LT_OQ
+        );
+
+    const __mmask8 infinite_result =
+        _mm512_cmp_pd_mask(
+            abs_result,
+            infinity,
+            _CMP_EQ_OQ
+        );
+
+    const __mmask8 overflow = (__mmask8)(
+        finite_a &
+        finite_b &
+        infinite_result
+    );
+
+    return overflow != 0u;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_double(
+    const double* data,
+    size_t len,
+    double mean,
+    double* value
+) {
+    const size_t lanes = 8u;
+
+    size_t i = 0u;
+
+    const __m512d vmean =
+        _mm512_set1_pd(mean);
+
+    __m512d vsum =
+        _mm512_setzero_pd();
+
+    for (; (len - i) >= lanes; i += lanes) {
+        const __m512d elements =
+            _mm512_loadu_pd(data + i);
+
+        const __m512d deviation =
+            _mm512_sub_pd(elements, vmean);
+
+        if (_stdev_double_avx512_overflow(
+                elements,
+                vmean,
+                deviation)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        const __m512d squared =
+            _mm512_mul_pd(deviation, deviation);
+
+        if (_stdev_double_avx512_overflow(
+                deviation,
+                deviation,
+                squared)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        const __m512d next =
+            _mm512_add_pd(vsum, squared);
+
+        if (_stdev_double_avx512_overflow(
+                vsum,
+                squared,
+                next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        vsum = next;
+    }
+
+    double partial[8];
+
+    _mm512_storeu_pd(partial, vsum);
+
+    double sum = 0.0;
+
+    if (!_stdev_double_reduce(
+            partial,
+            lanes,
+            &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _stdev_double_tail(
+        data,
+        i,
+        len,
+        mean,
+        sum,
+        value
+    );
+}
 // ================================================================================ 
 // ================================================================================ 
 #endif /* CSALT_SIMD_AVX512_DOUBLE_INL */

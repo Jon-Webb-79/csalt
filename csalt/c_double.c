@@ -403,6 +403,68 @@ error_code_t avg_double_tensor(
 }
 // -------------------------------------------------------------------------------- 
 
+error_code_t stdev_double_tensor(
+    const double_tensor_t* t,
+    stdev_type_t type,
+    double* value
+) {
+    if (t == NULL || value == NULL) {
+        return NULL_POINTER;
+    }
+
+    if (t->base == NULL) {
+        return NULL_POINTER;
+    }
+
+    if (t->base->data == NULL || t->base->len == 0u) {
+        return EMPTY;
+    }
+
+    if (type != STDEV_POPULATION && type != STDEV_SAMPLE) {
+        return INVALID_ARG;
+    }
+
+    const size_t len = t->base->len;
+
+    if (type == STDEV_SAMPLE && len < 2u) {
+        return INVALID_ARG;
+    }
+
+    double mean = 0.0;
+
+    const error_code_t avg_error = avg_double_tensor(t, &mean);
+
+    if (avg_error != NO_ERROR) {
+        return avg_error;
+    }
+
+    const double* data = (const double*)t->base->data;
+
+    double sum_squared = 0.0;
+
+    const error_code_t squared_error =
+        simd_sum_squared_dev_double(
+            data,
+            len,
+            mean,
+            &sum_squared
+        );
+
+    if (squared_error != NO_ERROR) {
+        return squared_error;
+    }
+
+    const size_t divisor = (type == STDEV_SAMPLE)
+        ? (len - 1u)
+        : len;
+
+    const double variance = sum_squared / (double)divisor;
+
+    *value = sqrt(variance);
+
+    return NO_ERROR;
+}
+// ================================================================================
 // ================================================================================
 // ================================================================================
 // eof

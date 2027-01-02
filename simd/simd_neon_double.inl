@@ -400,6 +400,222 @@ static inline bool simd_is_all_zero_double(const double* data, size_t count) {
  
     return true;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_double_checked_accumulate(
+    double* sum,
+    double element,
+    double mean
+) {
+    const double deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+        return false;
+    }
+
+    const double squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const double next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+
+static inline error_code_t _stdev_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double mean,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_double_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+
+static inline bool _stdev_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const double next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+static inline bool _stdev_double_neon_overflow(
+    float64x2_t a,
+    float64x2_t b,
+    float64x2_t result
+) {
+    const float64x2_t infinity =
+        vdupq_n_f64(INFINITY);
+
+    const float64x2_t abs_a =
+        vabsq_f64(a);
+
+    const float64x2_t abs_b =
+        vabsq_f64(b);
+
+    const float64x2_t abs_result =
+        vabsq_f64(result);
+
+    const uint64x2_t finite_a =
+        vcltq_f64(abs_a, infinity);
+
+    const uint64x2_t finite_b =
+        vcltq_f64(abs_b, infinity);
+
+    const uint64x2_t infinite_result =
+        vceqq_f64(abs_result, infinity);
+
+    const uint64x2_t overflow = vandq_u64(
+        vandq_u64(finite_a, finite_b),
+        infinite_result
+    );
+
+    const uint64_t combined =
+        vgetq_lane_u64(overflow, 0) |
+        vgetq_lane_u64(overflow, 1);
+
+    return combined != UINT64_C(0);
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_double(
+    const double* data,
+    size_t len,
+    double mean,
+    double* value
+) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+    const size_t lanes = 2u;
+
+    size_t i = 0u;
+
+    const float64x2_t vmean =
+        vdupq_n_f64(mean);
+
+    float64x2_t vsum =
+        vdupq_n_f64(0.0);
+
+    for (; (len - i) >= lanes; i += lanes) {
+        const float64x2_t elements =
+            vld1q_f64(data + i);
+
+        const float64x2_t deviation =
+            vsubq_f64(elements, vmean);
+
+        if (_stdev_double_neon_overflow(
+                elements,
+                vmean,
+                deviation)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        const float64x2_t squared =
+            vmulq_f64(deviation, deviation);
+
+        if (_stdev_double_neon_overflow(
+                deviation,
+                deviation,
+                squared)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        const float64x2_t next =
+            vaddq_f64(vsum, squared);
+
+        if (_stdev_double_neon_overflow(
+                vsum,
+                squared,
+                next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        vsum = next;
+    }
+
+    double partial[2];
+
+    vst1q_f64(partial, vsum);
+
+    double sum = 0.0;
+
+    if (!_stdev_double_reduce(
+            partial,
+            lanes,
+            &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _stdev_double_tail(
+        data,
+        i,
+        len,
+        mean,
+        sum,
+        value
+    );
+
+#else
+
+    /*
+     * AArch32 NEON does not support vectorized
+     * double-precision floating-point arithmetic.
+     */
+
+    return _stdev_double_tail(
+        data,
+        0u,
+        len,
+        mean,
+        0.0,
+        value
+    );
+
+#endif
+}
+// ================================================================================
+
+#endif
 // ================================================================================ 
 // ================================================================================ 
 #endif /* SIMD_NEON_DOUBLE_INL */

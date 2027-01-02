@@ -399,6 +399,193 @@ static inline bool simd_is_all_zero_double(const double* data, size_t count) {
  
     return true;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_double_checked_accumulate(
+    double* sum,
+    double element,
+    double mean
+) {
+    const double deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+        return false;
+    }
+
+    const double squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const double next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+
+static inline error_code_t _stdev_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double mean,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_double_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+
+static inline bool _stdev_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const double next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_double_sse2_overflow(
+    __m128d a,
+    __m128d b,
+    __m128d result
+) {
+    const __m128d sign = _mm_set1_pd(-0.0);
+    const __m128d infinity = _mm_set1_pd(INFINITY);
+
+    const __m128d abs_a =
+        _mm_andnot_pd(sign, a);
+
+    const __m128d abs_b =
+        _mm_andnot_pd(sign, b);
+
+    const __m128d abs_result =
+        _mm_andnot_pd(sign, result);
+
+    const __m128d finite_a =
+        _mm_cmplt_pd(abs_a, infinity);
+
+    const __m128d finite_b =
+        _mm_cmplt_pd(abs_b, infinity);
+
+    const __m128d infinite_result =
+        _mm_cmpeq_pd(abs_result, infinity);
+
+    const __m128d overflow = _mm_and_pd(
+        _mm_and_pd(finite_a, finite_b),
+        infinite_result
+    );
+
+    return _mm_movemask_pd(overflow) != 0;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_double(
+    const double* data,
+    size_t len,
+    double mean,
+    double* value
+) {
+    const size_t lanes = 2u;
+
+    size_t i = 0u;
+
+    const __m128d vmean = _mm_set1_pd(mean);
+
+    __m128d vsum = _mm_setzero_pd();
+
+    for (; (len - i) >= lanes; i += lanes) {
+        const __m128d elements =
+            _mm_loadu_pd(data + i);
+
+        const __m128d deviation =
+            _mm_sub_pd(elements, vmean);
+
+        if (_stdev_double_sse2_overflow(
+                elements,
+                vmean,
+                deviation)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        const __m128d squared =
+            _mm_mul_pd(deviation, deviation);
+
+        if (_stdev_double_sse2_overflow(
+                deviation,
+                deviation,
+                squared)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        const __m128d next =
+            _mm_add_pd(vsum, squared);
+
+        if (_stdev_double_sse2_overflow(
+                vsum,
+                squared,
+                next)) {
+            return NUMERIC_OVERFLOW;
+        }
+
+        vsum = next;
+    }
+
+    double partial[2];
+
+    _mm_storeu_pd(partial, vsum);
+
+    double sum = 0.0;
+
+    if (!_stdev_double_reduce(
+            partial,
+            lanes,
+            &sum)) {
+        return NUMERIC_OVERFLOW;
+    }
+
+    return _stdev_double_tail(
+        data,
+        i,
+        len,
+        mean,
+        sum,
+        value
+    );
+}
+// ================================================================================
+// ================================================================================
 // ================================================================================ 
 // ================================================================================ 
 #endif /* SIMD_SSE41_DOUBLE_INL */

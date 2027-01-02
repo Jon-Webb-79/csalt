@@ -197,6 +197,99 @@ static inline bool simd_is_all_zero_double(const double* data, size_t count) {
     }
     return true;
 }
+// -------------------------------------------------------------------------------- 
+
+static inline bool _stdev_double_checked_accumulate(
+    double* sum,
+    double element,
+    double mean
+) {
+    const double deviation = element - mean;
+
+    if (isfinite(element) &&
+        isfinite(mean) &&
+        isinf(deviation)) {
+        return false;
+    }
+
+    const double squared = deviation * deviation;
+
+    if (isfinite(deviation) && isinf(squared)) {
+        return false;
+    }
+
+    const double next = *sum + squared;
+
+    if (isfinite(*sum) &&
+        isfinite(squared) &&
+        isinf(next)) {
+        return false;
+    }
+
+    *sum = next;
+
+    return true;
+}
+
+static inline error_code_t _stdev_double_tail(
+    const double* data,
+    size_t i,
+    size_t len,
+    double mean,
+    double sum,
+    double* value
+) {
+    for (; i < len; ++i) {
+        if (!_stdev_double_checked_accumulate(
+                &sum,
+                data[i],
+                mean)) {
+            return NUMERIC_OVERFLOW;
+        }
+    }
+
+    *value = sum;
+
+    return NO_ERROR;
+}
+
+static inline bool _stdev_double_reduce(
+    const double* partial,
+    size_t lanes,
+    double* sum
+) {
+    for (size_t i = 0u; i < lanes; ++i) {
+        const double next = *sum + partial[i];
+
+        if (isfinite(*sum) &&
+            isfinite(partial[i]) &&
+            isinf(next)) {
+            return false;
+        }
+
+        *sum = next;
+    }
+
+    return true;
+}
+// -------------------------------------------------------------------------------- 
+
+static inline error_code_t simd_sum_squared_dev_double(
+    const double* data,
+    size_t len,
+    double mean,
+    double* value
+) {
+    return _stdev_double_tail(
+        data,
+        0u,
+        len,
+        mean,
+        0.0,
+        value
+    );
+}
+// ================================================================================
 // ================================================================================ 
 // ================================================================================ 
 
