@@ -108,6 +108,8 @@ Utility Operations
 
 .. doxygenfunction:: sum_uint64_tensor
 
+.. doxygenfunction:: cum_sum_uint64_array
+
 Introspection
 -------------
 

@@ -33140,6 +33140,454 @@ static void test_sum_uint64_tensor_reference_overflow_by_one_random(
         );
     }
 }
+// -------------------------------------------------------------------------------- 
+
+static void _assert_cum_sum_uint64_result(
+    const uint64_tensor_t* arr,
+    const uint64_t* expected,
+    size_t len)
+{
+    assert_non_null(arr);
+    assert_non_null(arr->base);
+    assert_non_null(arr->base->data);
+
+    /* Verify array metadata. */
+    assert_int_equal(arr->base->mode, ARRAY_STRUCT);
+    assert_int_equal(arr->base->ndim, 1u);
+    assert_int_equal(arr->base->len, len);
+    assert_int_equal(arr->base->alloc, len);
+    assert_int_equal(arr->base->dtype, UINT64_TYPE);
+    assert_int_equal(arr->base->data_size, sizeof(uint64_t));
+    assert_false(arr->base->growth);
+
+    assert_non_null(arr->base->shape);
+    assert_non_null(arr->base->strides);
+
+    assert_int_equal(arr->base->shape[0], len);
+    assert_int_equal(arr->base->strides[0], sizeof(uint64_t));
+
+    /* Verify cumulative sum values. */
+    const uint64_t* data = (const uint64_t*)arr->base->data;
+
+    for (size_t i = 0u; i < len; ++i) {
+        assert_int_equal(data[i], expected[i]);
+    }
+}
+// --------------------------------------------------------------------------------
+
+static uint64_tensor_t* _make_cum_sum_uint64_input(
+    const uint64_t* values,
+    size_t len,
+    size_t capacity)
+{
+    assert_true(capacity >= len);
+
+    uint64_tensor_t* arr =
+        _make_uint64_array(capacity, false);
+
+    assert_non_null(arr);
+
+    for (size_t i = 0u; i < len; ++i) {
+        assert_int_equal(
+            push_back_uint64_array(arr, values[i]),
+            NO_ERROR);
+    }
+
+    return arr;
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_basic(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {1u, 2u, 3u, 4u, 5u};
+    const uint64_t expected[] = {1u, 3u, 6u, 10u, 15u};
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, len, 16u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, len);
+
+    /* Verify independent memory allocations. */
+    assert_ptr_not_equal(arr, result.u.value);
+    assert_ptr_not_equal(arr->base, result.u.value->base);
+    assert_ptr_not_equal(arr->base->data,
+                         result.u.value->base->data);
+
+    /* Verify input preservation. */
+    assert_int_equal(arr->base->len, len);
+    assert_int_equal(arr->base->alloc, 16u);
+
+    assert_memory_equal(
+        arr->base->data, values, sizeof(values));
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_single_element(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {42u};
+    const uint64_t expected[] = {42u};
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, 1u, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, 1u);
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_all_zeros(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {0u, 0u, 0u, 0u};
+    const uint64_t expected[] = {0u, 0u, 0u, 0u};
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, 4u, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, 4u);
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_mixed_zeros(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {5u, 0u, 3u, 0u, 2u};
+    const uint64_t expected[] = {5u, 5u, 8u, 8u, 10u};
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, len, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, len);
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_large_values(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {
+        UINT64_C(4294967295),
+        UINT64_C(1),
+        UINT64_C(4294967296),
+        UINT64_C(9223372036854775808)
+    };
+
+    const uint64_t expected[] = {
+        UINT64_C(4294967295),
+        UINT64_C(4294967296),
+        UINT64_C(8589934592),
+        UINT64_C(9223372045444710400)
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, len, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, len);
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_max_boundary(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {
+        UINT64_MAX - UINT64_C(1),
+        UINT64_C(1),
+        UINT64_C(0)
+    };
+
+    const uint64_t expected[] = {
+        UINT64_MAX - UINT64_C(1),
+        UINT64_MAX,
+        UINT64_MAX
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, len, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, len);
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_overflow(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {
+        UINT64_MAX,
+        UINT64_C(1)
+    };
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, 2u, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, NUMERIC_OVERFLOW);
+
+    /* Verify input preservation. */
+    assert_int_equal(arr->base->len, 2u);
+
+    assert_memory_equal(
+        arr->base->data, values, sizeof(values));
+
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_late_overflow(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {
+        UINT64_C(1),
+        UINT64_C(2),
+        UINT64_C(3),
+        UINT64_MAX
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, len, 8u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, NUMERIC_OVERFLOW);
+
+    /* Verify input preservation. */
+    assert_int_equal(arr->base->len, len);
+
+    assert_memory_equal(
+        arr->base->data, values, sizeof(values));
+
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_null_tensor(void** state)
+{
+    (void)state;
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(NULL, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, NULL_POINTER);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_null_base(void** state)
+{
+    (void)state;
+
+    uint64_tensor_t arr = {
+        .base = NULL
+    };
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(&arr, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, NULL_POINTER);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_empty(void** state)
+{
+    (void)state;
+
+    uint64_tensor_t* arr = _make_uint64_array(8u, false);
+
+    assert_non_null(arr);
+    assert_int_equal(arr->base->len, 0u);
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, EMPTY);
+
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_null_data(void** state)
+{
+    (void)state;
+
+    const uint64_t values[] = {42u};
+
+    uint64_tensor_t* arr =
+        _make_cum_sum_uint64_input(values, 1u, 8u);
+
+    assert_non_null(arr->base);
+    assert_non_null(arr->base->data);
+
+    /* Temporarily invalidate the data pointer. */
+    uint8_t* original_data = arr->base->data;
+    arr->base->data = NULL;
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(arr, heap_allocator());
+
+    /* Restore the original data pointer. */
+    arr->base->data = original_data;
+
+    assert_false(result.has_value);
+    assert_int_equal(result.u.error, EMPTY);
+
+    return_uint64_tensor(arr);
+}
+// --------------------------------------------------------------------------------
+
+static void test_cum_sum_uint64_array_multidimensional(void** state)
+{
+    (void)state;
+
+    const size_t shape[] = {2u, 2u, 2u};
+
+    const uint64_t values[] = {
+        1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u
+    };
+
+    const uint64_t expected[] = {
+        1u, 3u, 6u, 10u, 15u, 21u, 28u, 36u
+    };
+
+    const size_t len = sizeof(values) / sizeof(values[0]);
+
+    uint64_tensor_expect_t input =
+        init_uint64_tensor(3u, shape, heap_allocator());
+
+    assert_true(input.has_value);
+    assert_non_null(input.u.value);
+
+    uint64_tensor_t* t = input.u.value;
+
+    assert_int_equal(t->base->mode, TENSOR_STRUCT);
+    assert_int_equal(t->base->ndim, 3u);
+    assert_int_equal(t->base->len, len);
+
+    /* Populate the tensor in row-major order. */
+    size_t index = 0u;
+
+    for (size_t i = 0u; i < shape[0]; ++i) {
+        for (size_t j = 0u; j < shape[1]; ++j) {
+            for (size_t k = 0u; k < shape[2]; ++k) {
+
+                const size_t idx[] = {i, j, k};
+
+                assert_int_equal(
+                    set_uint64_tensor_nd_index(
+                        t, idx, values[index]),
+                    NO_ERROR);
+
+                ++index;
+            }
+        }
+    }
+
+    uint64_tensor_expect_t result =
+        cum_sum_uint64_array(t, heap_allocator());
+
+    assert_true(result.has_value);
+
+    _assert_cum_sum_uint64_result(
+        result.u.value, expected, len);
+
+    /* Verify independent memory allocations. */
+    assert_ptr_not_equal(t, result.u.value);
+    assert_ptr_not_equal(t->base, result.u.value->base);
+    assert_ptr_not_equal(t->base->data,
+                         result.u.value->base->data);
+
+    /* Verify preservation of the original tensor. */
+    assert_int_equal(t->base->mode, TENSOR_STRUCT);
+    assert_int_equal(t->base->ndim, 3u);
+    assert_int_equal(t->base->len, len);
+    assert_int_equal(t->base->alloc, len);
+
+    assert_int_equal(t->base->shape[0], 2u);
+    assert_int_equal(t->base->shape[1], 2u);
+    assert_int_equal(t->base->shape[2], 2u);
+
+    assert_memory_equal(
+        t->base->data, values, sizeof(values));
+
+    return_uint64_tensor(result.u.value);
+    return_uint64_tensor(t);
+}
+// --------------------------------------------------------------------------------
 // ================================================================================
 // ================================================================================
 // TEST SUITE REGISTRY
@@ -33533,6 +33981,27 @@ const struct CMUnitTest test_uint64_tensor[] = {
     /* sum_uint64_tensor: Randomized numerical boundaries */
     cmocka_unit_test(test_sum_uint64_tensor_reference_exact_max_random),
     cmocka_unit_test(test_sum_uint64_tensor_reference_overflow_by_one_random),
+
+    // Cumulative sum arithmetic tests
+    cmocka_unit_test(test_cum_sum_uint64_array_basic),
+    cmocka_unit_test(test_cum_sum_uint64_array_single_element),
+    cmocka_unit_test(test_cum_sum_uint64_array_all_zeros),
+    cmocka_unit_test(test_cum_sum_uint64_array_mixed_zeros),
+    cmocka_unit_test(test_cum_sum_uint64_array_large_values),
+
+    // Arithmetic boundary and overflow tests
+    cmocka_unit_test(test_cum_sum_uint64_array_max_boundary),
+    cmocka_unit_test(test_cum_sum_uint64_array_overflow),
+    cmocka_unit_test(test_cum_sum_uint64_array_late_overflow),
+
+    // Invalid input tests
+    cmocka_unit_test(test_cum_sum_uint64_array_null_tensor),
+    cmocka_unit_test(test_cum_sum_uint64_array_null_base),
+    cmocka_unit_test(test_cum_sum_uint64_array_empty),
+    cmocka_unit_test(test_cum_sum_uint64_array_null_data),
+
+    // Multidimensional tensor tests
+    cmocka_unit_test(test_cum_sum_uint64_array_multidimensional),
 };
 
 const size_t test_uint64_tensor_count = sizeof(test_uint64_tensor) /
